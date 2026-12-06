@@ -73,9 +73,9 @@ tools/                      commits, wordcheck, licenses: проверки дл�
 и части из `Config`: поиск, библиотека, настройки, копия; нет части — маршрут отвечает 404 или
 501); `scheduler` → `domain` и интерфейс с одним методом `SetPriority`; `server` собирает
 `engine`, `scheduler`, `meta`, `store`, `catalog`, `library`, `search`, разбор образов и тегов;
-`engine` → `domain` + anacrolix; `seedpolicy` и `store` → только `domain`. Код под конкретные
-индексы и страницы — в файлах `*_local.go`, которых нет в публичном дереве: без них поиск
-выключен, импорт по ссылке тоже.
+`engine` → `domain` + anacrolix; `seedpolicy` и `store` → только `domain`. Индексы поиска —
+`search/sources.go`. Страницы для импорта по ссылке — в файлах `*_local.go`, которых нет в
+публичном дереве: без них импорт по ссылке выключен.
 
 ### 2.1 Engine (адаптер anacrolix/torrent)
 

@@ -2,6 +2,17 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.59.0] — 2026-12-06
+
+### Added
+
+- `QUICKSTART.md` explains how to request the playlists export from Spotify and what to do with it.
+
+### Fixed
+
+- Release search works in the GitHub build: before, any query got «Поиск раздач выключен»
+  (Release search is off).
+
 ## [0.58.1] — 2026-12-06
 
 ### Changed

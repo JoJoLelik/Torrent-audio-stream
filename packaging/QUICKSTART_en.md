@@ -59,12 +59,16 @@ tas`. To stop it: Ctrl+C in Terminal.
 
 ## Importing playlists
 
-Supported: CSV, M3U, text with "artist — song" lines and a data export from a streaming service.
-The export is requested in the service's account settings: «Конфиденциальность» (Privacy) →
-«Загрузить ваши данные» (Download your data), select account data and extended listening history;
-the archive arrives by email within a few days. In tas you give the whole zip or files from it:
-`Playlist1.json` for playlists, `YourLibrary.json` for liked songs,
-`Streaming_History_Audio_*.json` for history.
+Supported: CSV, M3U, text with "artist — song" lines and a Spotify data export.
+
+Getting the Spotify export:
+
+1. <https://www.spotify.com/account/privacy/> → "Download your data": tick every item,
+   "Request data", confirm with the link from the email.
+2. Wait for the email with the archive: account data takes up to 5 days, extended history up to
+   30 days, in a separate email.
+3. The whole zip goes into «Импорт плейлистов» (Import playlists). Playlists (`Playlist1.json`),
+   liked songs (`YourLibrary.json`) and history (`Streaming_History_Audio_*.json`) are read from it.
 
 Songs are searched in the background, a few seconds each. Progress is shown next to the playlist
 in the list, details on the «Импорт» (Import) page: songs not found with the reason and
