@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tas · загрузки</title>
+<style>
+:root {
+  --bg: #f6f6f4; --card: #fff; --fg: #1d1d1b; --muted: #6b6b66; --line: #e3e3de;
+  --bar: #3d7be0; --ok: #2f8a4a; --warn: #b7791f; --bad: #c0392b; --btn: #ececea;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161615; --card: #20201e; --fg: #e8e8e3; --muted: #9a9a93; --line: #33332f;
+          --bar: #5b95f0; --ok: #4fb46b; --warn: #d9a441; --bad: #e0645a; --btn: #2c2c29; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg);
+       font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1000px; margin: 0 auto; }
+header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+header h1 { font-size: 20px; margin: 0; flex: 1; }
+header h1 small { font-weight: normal; color: var(--muted); font-size: 13px; }
+.btn { font: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px;
+       background: var(--btn); color: var(--fg); cursor: pointer; text-decoration: none; white-space: nowrap; }
+h2 { font-size: 15px; margin: 16px 0 6px; color: var(--muted); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin-bottom: 8px; }
+.name { font-weight: 600; overflow-wrap: anywhere; }
+.row { color: var(--muted); margin: 2px 0; overflow-wrap: anywhere; }
+.row b { color: var(--fg); font-weight: 600; }
+.bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 6px 0; }
+.bar > div { height: 100%; background: var(--bar); }
+.muted { color: var(--muted); }
+footer { color: var(--muted); font-size: 13px; margin-top: 16px; }
+a { color: var(--bar); }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Загрузки <small id="updated">загрузка…</small></h1>
+  <a class="btn" href="/">← На главную</a>
+</header>
+<div id="files"></div>
+<div id="meta"></div>
+<footer>
+  Данные: <a href="/api/downloads">JSON</a> · <a href="/debug">Диагностика</a>
+</footer>
+</main>
+<script>
+const WHY = {play: "для плеера", track: "в плейлист", release: "раздача целиком"};
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;"}[c]));
+
+function size(n) {
+  if (n < 1024) return n + " Б";
+  const u = ["КБ", "МБ", "ГБ", "ТБ"];
+  let i = -1;
+  do { n /= 1024; i++; } while (n >= 1024 && i < u.length - 1);
+  return n.toFixed(n < 10 ? 1 : 0) + " " + u[i];
+}
+const perSec = n => size(Math.round(n)) + "/с";
+
+// speed is each file's bytes per second between the last two looks.
+const speed = new Map();
+
+function view(d) {
+  const at = Date.now(), seen = new Set();
+  const files = d.files.map(f => {
+    const key = f.infohash + "/" + f.file;
+    seen.add(key);
+    const prev = speed.get(key) || {};
+    const rate = prev.at ? Math.max(0, f.completed - prev.c) * 1000 / Math.max(1, at - prev.at) : 0;
+    speed.set(key, {at, c: f.completed});
+    const pct = f.size ? 100 * f.completed / f.size : 0;
+    const name = f.path.split("/").pop();
+    return `<div class="card" title="${esc(f.path)}">
+      <div class="name">${esc(name)}</div>
+      <div class="row">${esc(f.release || f.infohash)} · ${WHY[f.why] || esc(f.why)}</div>
+      <div class="bar"><div style="width:${pct.toFixed(1)}%"></div></div>
+      <div class="row"><b>${size(f.completed)}</b> из ${size(f.size)} · ${pct.toFixed(pct < 10 ? 1 : 0)}%${rate >= 1024 ? " · " + perSec(rate) : ""}</div>
+    </div>`;
+  });
+  for (const k of speed.keys()) if (!seen.has(k)) speed.delete(k);
+  document.getElementById("files").innerHTML = files.length ? files.join("")
+    : `<div class="card muted">Нет активных загрузок</div>`;
+  document.getElementById("meta").innerHTML = d.metadata.length
+    ? `<h2>Ожидают метаданных</h2>` + d.metadata.map(m =>
+      `<div class="card"><div class="name">${esc(m.name || m.infohash)}</div></div>`).join("")
+    : "";
+  const n = files.length, n10 = n % 10, n100 = n % 100;
+  const word = n10 === 1 && n100 !== 11 ? " файл" : n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14) ? " файла" : " файлов";
+  document.getElementById("updated").textContent = n ? n + word : "";
+}
+
+async function poll() {
+  if (document.hidden) return;
+  try {
+    view(await (await fetch("/api/downloads")).json());
+  } catch (e) {
+    document.getElementById("updated").textContent = "нет связи с программой";
+  }
+}
+poll();
+setInterval(poll, 2000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+</script>
+</body>
+</html>

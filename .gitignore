@@ -1,0 +1,26 @@
+downloads/*
+*.torrent
+.env
+*.exe
+dist/
+*.magnet
+*.zip
+
+# local, not to publish
+.wordcheck
+local/
+*_local.go
+*_local_test.go
+testdata/local/
+
+# build and check output
+bin/
+reports/
+*.test
+*.out
+*.log
+
+# editors
+.idea/
+.vscode/
+local.mk

@@ -1,0 +1,2115 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tas</title>
+<style>
+:root {
+  --bg: #f6f6f4; --card: #fff; --fg: #1d1d1b; --muted: #6b6b66; --line: #e3e3de;
+  --bar: #3d7be0; --ok: #2f8a4a; --warn: #b7791f; --bad: #c0392b; --btn: #ececea;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161615; --card: #20201e; --fg: #e8e8e3; --muted: #9a9a93; --line: #33332f;
+          --bar: #5b95f0; --ok: #4fb46b; --warn: #d9a441; --bad: #e0645a; --btn: #2c2c29; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+       font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+/* The layout: the search on top, the playlists and the queue on the
+   left, what is shown in the middle, what plays on the right, the player's
+   bar at the bottom. Each column scrolls by itself. */
+#app { display: grid; height: 100vh; gap: 10px; padding: 10px 12px 0;
+       grid-template-columns: minmax(220px, 290px) minmax(0, 1fr) minmax(250px, 360px);
+       grid-template-rows: auto minmax(0, 1fr) auto;
+       grid-template-areas: "top top top" "left center right" "bar bar bar"; }
+#top { grid-area: top; }
+#left { grid-area: left; } #center { grid-area: center; } #right { grid-area: right; }
+#left, #right { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+                overflow-y: auto; min-height: 0; }
+#center { overflow-y: auto; min-height: 0; padding-right: 4px; }
+#bar { grid-area: bar; display: flex; gap: 14px; align-items: center; margin: 0 -12px; padding: 8px 12px;
+       background: var(--card); border-top: 1px solid var(--line); }
+#barNow { flex: 1; min-width: 0; cursor: pointer; }
+#barNow .bt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#barNow .bar { margin: 4px 0 0; height: 4px; }
+#bar #msg { flex: 0 1 45%; margin: 0; overflow-wrap: anywhere; }
+#bar #cache { margin-left: auto; white-space: nowrap; }
+@media (max-width: 1000px) {
+  #app { display: flex; flex-direction: column; height: auto; padding: 10px 16px 84px; }
+  #center { order: 1; overflow: visible; } #right { order: 2; } #left { order: 3; }
+  #left, #right { overflow: visible; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; z-index: 5; flex-wrap: wrap; }
+  #bar #msg { flex-basis: 100%; }
+}
+header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+#remoteNote { flex-basis: 100%; font-size: 13px; }
+header h1 { font-size: 20px; margin: 0; }
+header .muted { flex: 1; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
+     font-weight: 600; margin: 20px 0 8px; }
+.muted { color: var(--muted); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; }
+#add { display: flex; gap: 8px; flex-wrap: wrap; }
+#add.drag { outline: 2px dashed var(--bar); outline-offset: 4px; }
+#magnet { flex: 1; min-width: 200px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px;
+          background: var(--bg); color: var(--fg); font: inherit; }
+button, .btn { font: inherit; font-size: 13px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px;
+               background: var(--btn); color: var(--fg); cursor: pointer; text-decoration: none; white-space: nowrap; }
+button.primary { background: var(--bar); border-color: var(--bar); color: #fff; }
+button.danger:hover { color: var(--bad); border-color: var(--bad); }
+#msg { margin-top: 8px; min-height: 1.2em; }
+.title { display: flex; gap: 8px; align-items: baseline; }
+.title b { flex: 1; overflow-wrap: anywhere; font-size: 15px; }
+.badge { font-size: 12px; padding: 1px 7px; border-radius: 10px; border: 1px solid currentColor; white-space: nowrap; }
+.bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 8px 0 6px; }
+.bar > div { height: 100%; background: var(--bar); }
+.meta { color: var(--muted); font-size: 13px; }
+.meta b { color: var(--fg); font-weight: 600; }
+.actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+details { margin-top: 6px; }
+summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+ol { margin: 6px 0 0; padding-left: 0; list-style: none; font-size: 13px; }
+ol li { display: flex; gap: 8px; padding: 2px 0; border-top: 1px solid var(--line); }
+ol li .n { color: var(--muted); min-width: 2.5em; text-align: right; font-variant-numeric: tabular-nums; }
+ol li .t { flex: 1; overflow-wrap: anywhere; }
+ol li .s { color: var(--muted); font-variant-numeric: tabular-nums; }
+ol li[data-file] { cursor: pointer; }
+ol li[data-file]:hover .t { color: var(--bar); }
+ol li.words { display: block; border-top: 0; padding: 4px 0 10px 3.3em; white-space: pre-line; color: var(--fg); }
+#right { display: flex; flex-direction: column; }
+#nowBody { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.nowhead { display: flex; gap: 10px; align-items: flex-start; }
+.nowhead > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.nowhead b { font-size: 16px; }
+#nowCover img { width: 96px; height: 96px; border-radius: 6px; object-fit: cover; background: var(--line); display: block; }
+dl.tags { display: grid; grid-template-columns: auto 1fr; gap: 1px 10px; margin: 10px 0 4px; font-size: 12px; }
+dl.tags dt { color: var(--muted); }
+dl.tags dd { margin: 0; overflow-wrap: anywhere; }
+#nowInfo .actions { margin-top: 4px; }
+.clock { color: var(--muted); font-variant-numeric: tabular-nums; }
+#lyr { flex: 1; min-height: 160px; overflow-y: auto; margin-top: 8px; padding: 4px 0; position: relative;
+       border-top: 1px solid var(--line); }
+@media (max-width: 1000px) { #lyr { flex: none; max-height: 50vh; } }
+#lyr .l { padding: 2px 6px; border-radius: 4px; cursor: pointer; color: var(--muted); transition: color .2s; }
+#lyr .l:hover { background: var(--btn); }
+#lyr .l.on { color: var(--fg); font-weight: 600; background: color-mix(in srgb, var(--bar) 14%, transparent); }
+#lyr .plain { white-space: pre-line; }
+#sync { margin-top: 6px; }
+#sync summary { cursor: pointer; }
+#sync .sync { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.album { margin-top: 8px; font-weight: 600; font-size: 13px; }
+.alb { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+.alb img, .cover { width: 56px; height: 56px; border-radius: 4px; object-fit: cover; flex: none; background: var(--line); }
+.cover { width: 72px; height: 72px; }
+.alb b { font-size: 13px; }
+.head { display: flex; gap: 12px; align-items: flex-start; }
+#find { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+#q { flex: 1; min-width: 200px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px;
+     background: var(--card); color: var(--fg); font: inherit; font-size: 15px; }
+#leftTabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+#leftTabs .meta { color: inherit; opacity: .7; }
+.group:first-child { margin-top: 0; }
+.qi { padding: 7px 6px; border-top: 1px solid var(--line); cursor: pointer; }
+.qi:hover, .qi.on, .pli:hover, .pli.on { background: color-mix(in srgb, var(--bar) 12%, transparent); }
+.qi .qn { font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
+.qi .bar { margin: 4px 0 0; height: 4px; }
+.qi .qrow { display: flex; gap: 8px; align-items: center; margin-top: 3px; }
+.qi .qrow .meta { flex: 1; font-size: 12px; }
+.qi .qrow button { padding: 1px 10px; }
+.side > .actions:first-child { margin: 0 0 8px; }
+.pli { display: flex; width: 100%; gap: 8px; text-align: left; border: 0; border-radius: 6px; background: none;
+       padding: 6px; white-space: normal; }
+.pli .t { flex: 1; overflow-wrap: anywhere; }
+.hi { display: flex; gap: 4px; align-items: center; }
+.hi .hq { flex: 1; text-align: left; border: 0; background: none; white-space: normal; overflow-wrap: anywhere; padding: 4px 6px; }
+.hi .hq:hover { color: var(--bar); }
+.hi button[data-h="drop"] { border: 0; background: none; color: var(--muted); padding: 0 6px; }
+#crumb { margin-bottom: 8px; }
+#about { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, .5); display: flex; align-items: center; justify-content: center; padding: 16px; }
+#about .box { background: var(--card); border: 1px solid var(--line); border-radius: 10px; width: min(900px, 100%); height: min(85vh, 900px);
+              display: flex; flex-direction: column; padding: 12px 14px; }
+#about .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+#about .tabs .close { margin-left: auto; }
+#about .body { flex: 1; min-height: 0; overflow-y: auto; margin-top: 10px; overflow-wrap: anywhere; }
+#about .body pre { white-space: pre-wrap; font-size: 12px; margin: 0; }
+#about .md h1 { font-size: 20px; } #about .md h2 { font-size: 16px; text-transform: none; color: var(--fg); letter-spacing: 0; }
+#about .md h3 { font-size: 14px; }
+#about .md code { background: var(--btn); padding: 0 4px; border-radius: 3px; font-size: 12px; }
+#about .md pre code { display: block; padding: 8px; white-space: pre-wrap; }
+#about .md ul, #about .md ol { padding-left: 22px; }
+#about .md ol li, #about .md ul li { display: list-item; border: 0; padding: 1px 0; }
+#about .md ol { list-style: decimal; font-size: 14px; }
+#about .md table { border-collapse: collapse; margin: 8px 0; }
+#about .md th, #about .md td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+#about .md th { background: var(--btn); }
+#imp { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, .5); display: flex; align-items: center; justify-content: center; padding: 16px; }
+#imp .box { background: var(--card); border: 1px solid var(--line); border-radius: 10px; width: min(640px, 100%); max-height: 85vh;
+            display: flex; flex-direction: column; padding: 14px 16px; }
+#imp .head { display: flex; align-items: center; gap: 8px; } #imp .head .close { margin-left: auto; }
+#imp .body { flex: 1; min-height: 0; overflow-y: auto; margin-top: 10px; overflow-wrap: anywhere; }
+#imp .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+#imp .row .grow { flex: 1; }
+#imp input[type=text], #imp input[type=number], #imp textarea { padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px;
+     background: var(--bg); color: var(--fg); font: inherit; min-width: 0; }
+#imp textarea { resize: vertical; }
+#imp input[type=number] { width: 70px; }
+#imp .lst { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+#imp .lst .meta { grid-column: 2 / 4; }
+#pls .job { display: flex; gap: 8px; align-items: center; padding: 6px; font-size: 13px; color: var(--muted); text-decoration: none; }
+#pls .job .t { flex: 1; overflow-wrap: anywhere; color: var(--fg); }
+#pls .job:hover { background: color-mix(in srgb, var(--bar) 12%, transparent); border-radius: 6px; }
+.card .miss li { display: list-item; border: 0; padding: 1px 0; } .card .miss { padding-left: 22px; margin: 4px 0; }
+#plMenu { position: fixed; z-index: 10; min-width: 220px; max-width: 320px; max-height: 60vh; overflow-y: auto;
+          background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px;
+          box-shadow: 0 6px 24px rgba(0, 0, 0, .3); }
+#plMenu .meta { padding: 2px 8px 4px; }
+#plMenu button { display: flex; width: 100%; gap: 8px; text-align: left; border: 0; background: none; padding: 6px 8px;
+                 white-space: normal; }
+#plMenu button:hover:not(:disabled) { background: color-mix(in srgb, var(--bar) 14%, transparent); }
+#plMenu button:disabled { cursor: default; opacity: .6; }
+#plMenu button span:first-child { flex: 1; }
+#plMenu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+#plMenu .img { padding: 6px 8px; margin-bottom: 4px; border-radius: 6px; font-size: 12px;
+               background: color-mix(in srgb, var(--warn) 14%, transparent); }
+button.plus.saved { color: var(--ok); border-color: transparent; background: none; }
+.card.focus { border-color: var(--bar); box-shadow: 0 0 0 1px var(--bar); }
+#find label { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.res { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); }
+.res:first-child { border-top: 0; }
+.res > div { flex: 1; min-width: 0; }
+.res .t { overflow-wrap: anywhere; }
+.res a.t { color: var(--fg); text-decoration: none; }
+.res a.t:hover { text-decoration: underline; }
+.fmt { font-size: 11px; font-weight: 600; padding: 0 5px; border-radius: 3px; background: var(--btn); margin-right: 4px; }
+.fmt.ll { background: var(--ok); color: #fff; }
+.fmt.hr { background: var(--bar); color: #fff; }
+.fmt.q { background: none; border: 1px solid var(--line); font-weight: 500; color: var(--muted); }
+#find select { padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-size: 13px; }
+.seeds { font-variant-numeric: tabular-nums; }
+.res .yr { flex: 0 0 3.2em; min-width: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+.group { margin: 12px 0 2px; font-weight: 600; font-size: 13px; color: var(--muted); }
+#manual summary { margin-top: 0; }
+#genres { margin-top: 10px; }
+#genres > div { margin-top: 8px; }
+#genrePick { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+#genreIn { flex: 1; min-width: 200px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px;
+           background: var(--bg); color: var(--fg); font: inherit; }
+.chip { display: inline-flex; gap: 4px; align-items: center; font-size: 13px; padding: 2px 4px 2px 9px;
+        border-radius: 12px; background: var(--bar); color: #fff; }
+.chip button { border: 0; background: none; color: #fff; padding: 0 4px; font-size: 14px; line-height: 1; }
+.tabs button.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.res .who { font-weight: 600; }
+#genreFound { max-height: 60vh; overflow-y: auto; }
+#manual form { margin-top: 8px; }
+#artists .res { border-top: 0; }
+#songs .res { border-top: 0; }
+#songs .alb-pick { margin: 3px 6px 0 0; }
+#songs .have { margin: 6px 0 2px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+#songs .have > span { color: var(--ok); font-weight: 600; }
+#pls .plbar { display: flex; gap: 8px; flex-direction: column; margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
+#pls .plbar form { display: flex; gap: 6px; }
+#pls .plbar input, #pls .plbar select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; min-width: 0; }
+#pls .plbar input { flex: 1; }
+#viewPl ol.pl { margin: 8px 0; padding-left: 0; list-style: none; font-size: 14px; }
+#viewPl ol.pl .n { flex: 0 0 1.6em; text-align: right; font-variant-numeric: tabular-nums; }
+#viewPl ol.pl li { display: flex; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); }
+#viewPl ol.pl li:first-child { border-top: 0; }
+#viewPl ol.pl li .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#viewPl .ops { display: flex; gap: 4px; flex: none; }
+#viewPl .ops button { padding: 0 8px; }
+#viewPl .ops button.ico { padding: 2px 5px; }
+#viewPl .pltitle { align-items: center; gap: 2px; }
+#viewPl .pltitle b { flex: 0 1 auto; margin-right: 6px; }
+#viewPl .pltitle .meta { margin-left: auto; }
+button.ico { padding: 4px 6px; line-height: 0; border-color: transparent; background: none; color: var(--muted); }
+button.ico:hover:not(:disabled) { color: var(--fg); border-color: var(--line); }
+button.ico.danger:hover { color: var(--bad); border-color: var(--bad); }
+button.ico:disabled { opacity: .35; cursor: default; }
+button.ico svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+button.plus { padding: 0 7px; margin-left: 6px; line-height: 1.4; font-weight: 700; }
+.saved-mark { margin-left: 6px; color: var(--ok); font-weight: 700; }
+.card li.want { background: color-mix(in srgb, var(--bar) 18%, transparent); border-radius: 4px; }
+#disco { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+#disco h3 { margin: 0; font-size: 16px; }
+.kinds { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 4px; }
+.kinds button.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.res img.c { width: 44px; height: 44px; border-radius: 3px; object-fit: cover; flex: none; background: var(--line); }
+.res.picked { background: color-mix(in srgb, var(--bar) 12%, transparent); }
+.alike { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 4px; align-items: center; }
+.alike button { font-size: 12px; padding: 3px 9px; border-radius: 12px; }
+#recFound { max-height: 70vh; overflow-y: auto; }
+#recFound, .strip { scrollbar-color: var(--line) transparent; scrollbar-width: thin; }
+.shelf { margin: 8px 0 12px; }
+.shelf h4 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+.shelf h4 .meta { font-weight: 400; }
+.strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x proximity; }
+.tile { flex: 0 0 96px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 2px;
+        background: none; border: 0; border-radius: 8px; color: var(--fg); font: inherit; cursor: pointer;
+        text-align: center; scroll-snap-align: start; }
+.tile:hover { background: var(--btn); }
+.tile .pic { width: 80px; height: 80px; border-radius: 50%; display: grid; place-items: center; overflow: hidden;
+             font-size: 26px; font-weight: 600; color: #fff; position: relative; }
+.tile .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.tile b { font-size: 12px; font-weight: 600; line-height: 1.25; max-height: 2.5em; overflow: hidden; overflow-wrap: anywhere; }
+.tile .meta { font-size: 11px; }
+#disco #found { margin: 2px 0 14px 3.2em; padding-left: 12px; border-left: 3px solid var(--bar); }
+.head > div { flex: 1; min-width: 0; }
+a { color: var(--bar); }
+</style>
+</head>
+<body>
+<div id="app">
+<div id="top">
+<header>
+  <h1>tas</h1>
+  <span class="muted" id="version"></span>
+  <button id="copy" title="Ссылка на плейлист очереди для плеера">Копировать ссылку</button>
+  <a class="btn" href="/p/queue.m3u" download="queue.m3u" title="Плейлист очереди">Скачать .m3u</a>
+  <a class="btn" href="/downloads">Загрузки</a>
+  <a class="btn" href="/imports">Импорт</a>
+  <a class="btn" href="/debug">Диагностика</a>
+  <a class="btn" href="/settings">Настройки</a>
+  <button id="aboutOpen">О программе</button>
+  <div id="remoteNote" class="muted" hidden>Музыка играет на этом устройстве по сети, а кэш и «Скачать» — на компьютере с программой.</div>
+</header>
+<form id="find">
+  <input id="q" placeholder="Исполнитель, альбом или песня" autocomplete="off" autofocus>
+  <label><input type="checkbox" id="lossless" checked> только lossless</label>
+  <label title="Порядок раздач одного альбома">Сначала: <select id="prefer">
+    <option value="">больше сидов</option>
+    <option value="cd">CD, 16 бит</option>
+    <option value="hires">Hi-Res, 24 бит</option></select></label>
+  <button class="primary" type="submit">Найти</button>
+</form>
+</div>
+
+<aside id="left">
+  <div id="leftTabs" class="tabs">
+    <button type="button" data-side="pls">Плейлисты</button>
+    <button type="button" data-side="queue">Очередь <span class="meta" id="qCount"></span></button>
+    <button type="button" data-side="hist">История</button>
+  </div>
+  <div class="side" id="sidePls"><div id="pls"><div class="meta">Загрузка…</div></div></div>
+  <div class="side" id="sideQueue">
+    <div class="actions"><button type="button" id="allQueue">Вся очередь</button></div>
+    <div id="qside"></div>
+  </div>
+  <div class="side" id="sideHist"><div id="hist"></div></div>
+</aside>
+
+<section id="center">
+  <div id="crumb" hidden><button type="button" id="toSearch">← К поиску</button></div>
+  <div id="viewSearch" class="card">
+    <div id="songs"></div>
+    <div id="artists"></div>
+    <div id="disco" hidden></div>
+    <div id="found"></div>
+    <details id="genres">
+      <summary>Поиск по жанрам</summary>
+      <div id="genrePick">
+        <span id="chips"></span>
+        <input id="genreIn" list="genreList" placeholder="Жанр на английском: post-rock, shoegaze, jazz" autocomplete="off">
+        <datalist id="genreList"></datalist>
+      </div>
+      <div class="tabs"><button type="button" data-tab="artists" class="on">Исполнители</button>
+        <button type="button" data-tab="compilations">Сборники</button></div>
+      <div id="genreFound"></div>
+    </details>
+    <details id="recs">
+      <summary>Рекомендации</summary>
+      <div id="recFound"></div>
+    </details>
+    <details id="manual">
+      <summary>Добавить magnet-ссылку или .torrent</summary>
+      <form id="add">
+        <input id="magnet" placeholder="Magnet-ссылка" autocomplete="off">
+        <button class="primary" type="submit">Добавить</button>
+        <button type="button" id="pick" title="Файл .torrent; его можно и перетащить в окно">Выбрать файл…</button>
+        <input type="file" id="file" accept=".torrent,application/x-bittorrent" hidden>
+      </form>
+    </details>
+  </div>
+  <div id="viewQueue" hidden>
+    <h2>Очередь</h2>
+    <div class="actions" style="margin-bottom: 10px"><button id="playQueue" class="primary" hidden>Очередь в плеер</button></div>
+    <div id="queue"></div>
+    <div id="seedingBlock" hidden>
+      <h2>Вне очереди, раздаются</h2>
+      <div id="seeding"></div>
+    </div>
+  </div>
+  <div id="viewPl" hidden></div>
+</section>
+
+<aside id="right">
+  <div id="nowEmpty" class="meta">Ничего не играет</div>
+  <div id="nowBody" hidden>
+    <div class="nowhead"><span id="nowCover"></span><div><b id="nowTitle"></b><div class="meta" id="nowWho"></div></div></div>
+    <div id="nowInfo"></div>
+    <div id="lyr"></div>
+    <details class="meta" id="sync" hidden><summary>Синхронизация текста</summary>
+      <div class="sync">Щелчок по строке совмещает её с текущим моментом. Сдвиг:
+      <button type="button" data-sync="-2">−2 с</button><button type="button" data-sync="2">+2 с</button></div></details>
+  </div>
+</aside>
+
+<footer id="bar">
+  <div id="barNow" title="Показать раздачу в очереди">
+    <div class="bt"><span class="meta" id="barIdle">Ничего не играет</span><b id="barTitle"></b> <span class="meta" id="barWho"></span>
+      <span class="clock" id="nowClock"></span></div>
+    <div class="bar"><div id="barPos" style="width:0"></div></div>
+  </div>
+  <div id="msg" class="meta"></div>
+  <div id="cache" class="meta"></div>
+</footer>
+<div id="plMenu" hidden></div>
+<div id="imp" hidden><div class="box">
+  <div class="head"><b>Импорт плейлистов</b><button type="button" class="close" data-im="close" title="Закрыть">×</button></div>
+  <div class="body" id="impBody"></div>
+</div></div>
+<div id="about" hidden><div class="box">
+  <div class="tabs"><button type="button" data-a="info">О программе</button><button type="button" data-a="quickstart">Быстрый старт</button>
+    <button type="button" data-a="features">Возможности</button>
+    <button type="button" data-a="changelog">Изменения</button><button type="button" data-a="log">Журнал</button>
+    <button type="button" class="close" data-a="close" title="Закрыть">×</button></div>
+  <div class="body" id="aboutBody"></div>
+</div></div>
+</div>
+<script>
+let data = null;
+let player = null; // {kind, path} of the daemon's player, null if none
+// remote: the page is open on another device, a phone; its play buttons
+// hand the playlist to that device's player, not the computer's.
+let remote = false;
+const PLAYER = {foobar2000: "foobar2000", aimp: "AIMP", vlc: "VLC", device: "плеер"};
+
+// playHere opens a playlist in a player of this device. On Android an
+// intent link with the playlist's type makes the system offer the apps that
+// play it (AIMP, VLC); elsewhere the playlist is opened as it is.
+function playHere(path) {
+  const url = new URL(path, location.origin);
+  if (/Android/i.test(navigator.userAgent)) {
+    location.href = "intent://" + url.host + url.pathname + url.search +
+      "#Intent;scheme=" + url.protocol.replace(":", "") + ";type=audio/x-mpegurl;" +
+      "S.browser_fallback_url=" + encodeURIComponent(url.href) + ";end";
+  } else {
+    location.href = url.href;
+  }
+}
+const open = new Set(); // releases whose track list is expanded
+
+function size(n) {
+  if (n < 1024) return n + " Б";
+  const u = ["КБ", "МБ", "ГБ", "ТБ"];
+  let i = -1;
+  do { n /= 1024; i++; } while (n >= 1024 && i < u.length - 1);
+  return n.toFixed(n < 10 ? 1 : 0) + " " + u[i];
+}
+// Durations come in nanoseconds.
+const dur = ns => { const s = Math.round(ns / 1e9); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+// resolution is a resolution as players show it: "24/96", "16/44.1"; "" if unknown.
+function resolution(bits, rate) {
+  const k = rate ? (rate % 1000 ? (rate / 1000).toFixed(1) : rate / 1000) : "";
+  return bits && k ? `${bits}/${k}` : bits ? `${bits} бит` : k ? `${k} кГц` : "";
+}
+
+const MEDIA = {CD: "CD", Vinyl: "винил", SACD: "SACD", Web: "веб", Tape: "кассета"};
+const LAYOUT = {image: "образ + cue", tracks: "по трекам"};
+const EDITION = {Remaster: "ремастер", Deluxe: "делюкс", Japan: "японское", "Box Set": "бокс-сет"};
+
+// quality is what a release's title says of its sound, as labels.
+function quality(f) {
+  const r = resolution(f.bits, f.rate);
+  const q = [];
+  if (r) q.push(`<span class="fmt ${f.hires ? "hr" : ""}">${r}</span>`);
+  else if (f.hires) q.push(`<span class="fmt hr">Hi-Res</span>`);
+  if (f.media) q.push(`<span class="fmt q" title="Источник">${esc(MEDIA[f.media] || f.media)}</span>`);
+  (f.edition || []).forEach(e => q.push(`<span class="fmt q">${esc(EDITION[e] || e)}</span>`));
+  if (f.log) q.push(`<span class="fmt q" title="Рип с логом (EAC, XLD)">лог</span>`);
+  if (f.layout) q.push(`<span class="fmt q">${LAYOUT[f.layout]}</span>`);
+  return q.join("");
+}
+
+// fileQuality is the resolution the tracks' headers say, the most common
+// one first: "FLAC 24/96".
+function fileQuality(r) {
+  const n = new Map();
+  r.tracks.forEach(t => { const k = resolution(t.bits, t.rate); if (k) n.set(k, (n.get(k) || 0) + 1); });
+  if (!n.size) return "";
+  const fmt = (r.tracks[0].path.split(".").pop() || "").toUpperCase();
+  return fmt + " " + [...n.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0]).join(", ");
+}
+
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;"}[c]));
+// A message fades after a while: it is about the last action, not the state.
+let msgTimer = 0;
+const msg = (text, cls) => {
+  const m = document.getElementById("msg");
+  m.className = "meta " + (cls || ""); m.textContent = text;
+  clearTimeout(msgTimer);
+  if (text) msgTimer = setTimeout(() => { m.textContent = ""; }, cls === "bad" ? 30000 : 10000);
+};
+// plural picks the Russian form for n: plural(5, "трек", "трека", "треков").
+const plural = (n, one, few, many) => {
+  const a = n % 10, b = n % 100;
+  return n + " " + (a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many);
+};
+const tracksN = n => plural(n, "трек", "трека", "треков");
+
+const VERDICT = {seeding: "раздаётся", ratio_reached: "норма отдачи выполнена", expired: "срок раздачи истёк"};
+
+function badge(r) {
+  if (r.state === "metadata") return `<span class="badge warn">ожидание метаданных</span>`;
+  if (r.state === "failed") return `<span class="badge bad">ошибка</span>`;
+  const s = r.stats;
+  if (s && s.length && s.completed >= s.length) return `<span class="badge ok">скачан</span>`;
+  return "";
+}
+
+const MB = "https://musicbrainz.org/release-group/";
+const cover = (a, cls) => `<img class="${cls || ""}" src="/api/covers/${esc(a.mbid)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
+// What the library knows of an album: year, type, genres, a link.
+const albumInfo = a => [a.year, a.type, (a.genres || []).join(", ")].filter(Boolean).map(esc).join(" · ") +
+  ` · <a href="${MB}${esc(a.mbid)}" target="_blank" rel="noopener">MusicBrainz</a>`;
+
+// edition: the album's directory, shown when the release has the same album
+// more than once (editions of a discography).
+function albumHead(a, fallback, edition) {
+  if (!a) return `<div class="album">${esc(fallback || "—")}</div>`;
+  const ed = edition ? `<div class="meta">${esc(a.dir.split("/").pop())}</div>` : "";
+  return `<div class="alb">${cover(a)}<div><b>${esc(a.title)}</b><div class="meta">${albumInfo(a)}</div>${ed}</div></div>`;
+}
+
+function tracks(r) {
+  if (!r.tracks.length) return "";
+  const albums = r.albums || [];
+  const of = new Map(); // track index -> album found in the library
+  albums.forEach(a => a.tracks.forEach(i => of.set(i, a)));
+  const times = {};
+  albums.forEach(a => { times[a.mbid] = (times[a.mbid] || 0) + 1; });
+  // A heading per album: one per library album where found, else by the name.
+  const key = (t, i) => of.has(i) ? "mb:" + of.get(i).mbid + of.get(i).dir : "name:" + t.album;
+  let album = null;
+  const multi = new Set(r.tracks.map(key)).size > 1;
+  const items = r.tracks.map((t, i) => {
+    let head = "";
+    if (multi && key(t, i) !== album) { album = key(t, i); const a = of.get(i); head = `</ol>${albumHead(a, t.album, a && times[a.mbid] > 1)}<ol>`; }
+    const n = (t.disc ? t.disc + "." : "") + (t.number || "");
+    // Length once known (file header, or a part's sheet); until then a file's
+    // size, but not for parts of an album image, which all share it.
+    const len = t.duration || (t.end ? t.end - (t.start || 0) : 0);
+    const right = len ? dur(len) : t.start ? "" : size(t.size);
+    const part = t.start || t.end ? t.number : 0;
+    const k = lyricKey(r.infohash, t.file, part);
+    const w = words.get(k);
+    const under = w ? `<li class="words">${w.loading ? "Поиск текста…" : esc(wordsText(w))}</li>` : "";
+    const want = song.want && isSong(r, t, song.want) ? " want" : "";
+    return head + `<li class="${want}" data-hash="${r.infohash}" data-file="${t.file}" data-n="${part}" data-timed="${len ? 1 : ""}" title="Показать текст"><span class="n">${n}</span><span class="t">${esc(t.title)}</span><span class="s">${right}</span>${plusButton(r, t)}</li>` + under;
+  }).join("");
+  return `<details data-hash="${r.infohash}" ${open.has(r.infohash) ? "open" : ""}>
+    <summary>${tracksN(r.tracks.length)}</summary><ol>${items}</ol></details>`;
+}
+
+function card(r) {
+  const s = r.stats;
+  const pct = s && s.length ? 100 * s.completed / s.length : 0;
+  const lines = [];
+  if (s && s.length) lines.push(`<b>${pct.toFixed(pct < 10 ? 1 : 0)}%</b> из ${size(s.length)} на диске`);
+  const fq = fileQuality(r);
+  if (fq) lines.push(`<span title="по заголовкам файлов">${esc(fq)}</span>`);
+  if (s) lines.push(`пиров <b>${s.peers}</b>, сидов <b>${s.seeders}</b>`);
+  lines.push(`ratio <b>${r.ratio.toFixed(2)}</b> (скачано ${size(r.seed.downloaded)}, отдано ${size(r.seed.uploaded)})`);
+  if (!r.queued) lines.push(VERDICT[r.verdict] || r.verdict);
+  let saved = "";
+  if (r.saved_to) saved = `<div class="meta ok">Сохранено: ${esc(r.saved_to)}</div>`;
+  else if (r.save_error) saved = `<div class="meta bad">Ошибка сохранения: ${esc(r.save_error)}</div>`;
+  else if (r.save) saved = `<div class="meta">Скачивается в папку сохранённого</div>`;
+  const actions = [];
+  const wanted = song.want && r.tracks.find(t => isSong(r, t, song.want));
+  if (wanted) actions.push(playTrackButton(r, wanted, "▶ " + esc(wanted.title)) + plusButton(r, wanted));
+  if (r.state === "ready" && player) actions.push(`<button data-act="play" data-hash="${r.infohash}">В ${esc(PLAYER[player.kind] || "плеер")}</button>`);
+  if (r.state === "ready") actions.push(`<a class="btn" href="${esc(r.playlist)}" download>Плейлист</a>`);
+  if (r.queued) actions.push(`<button data-act="unqueue" data-hash="${r.infohash}">Убрать из очереди</button>`);
+  else actions.push(`<button data-act="requeue" data-hash="${r.infohash}">В очередь</button>`);
+  if (!r.save || r.save_error) actions.push(`<button data-act="save" data-hash="${r.infohash}" title="Скачать раздачу целиком в папку сохранённого на компьютере с программой">${r.save_error ? "Повторить" : "Скачать"}</button>`);
+  else if (!r.saved_to) actions.push(`<button data-act="unsave" data-hash="${r.infohash}">Отменить скачивание</button>`);
+  actions.push(`<button class="danger" data-act="purge" data-hash="${r.infohash}">Удалить с диска</button>`);
+  // One album: its cover and what the library knows of it beside the name.
+  const one = r.albums && r.albums.length === 1 && r.albums[0].tracks.length === r.tracks.length ? r.albums[0] : null;
+  return `<div class="card ${view.focus === r.infohash ? "focus" : ""}" id="r-${r.infohash}"><div class="head">${one ? cover(one, "cover") : ""}<div>
+    <div class="title"><b>${esc(r.name || r.infohash)}</b>${badge(r)}</div>
+    ${one ? `<div class="meta">${esc(one.artist)} — ${esc(one.title)} · ${albumInfo(one)}</div>` : ""}
+    ${r.albums && r.albums.length > 1 ? `<div class="meta">В MusicBrainz найдено альбомов: ${r.albums.length}</div>` : ""}
+    </div></div>
+    ${s && s.length ? `<div class="bar"><div style="width:${pct.toFixed(2)}%"></div></div>` : ""}
+    ${r.error ? `<div class="meta bad">${esc(r.error)}</div>` : ""}
+    <div class="meta">${lines.join(" · ")}</div>
+    ${saved}
+    ${tracks(r)}
+    <div class="actions">${actions.join("")}</div>
+  </div>`;
+}
+
+// --- search ---
+
+let found = null; // the last /api/search answer
+let searching = false;
+let findSeq = 0; // the last search asked: an earlier one answering later is dropped
+
+function results() {
+  const box = document.getElementById("found");
+  if (searching) { box.innerHTML = `<div class="meta">Поиск…</div>`; return; }
+  if (!found) { box.innerHTML = ""; return; }
+  const known = new Map((data && data.releases || []).map(r => [r.infohash, r]));
+  const fails = Object.entries(found.errors || {}).map(([k, v]) => `${esc(k)}: ${esc(v)}`);
+  // The server orders them: discographies, then by year, then no year. Show
+  // the 100 most seeded in that order.
+  const top = new Set([...found.results].sort((a, b) => b.seeders - a.seeders).slice(0, 100).map(f => f.infohash));
+  let group = "";
+  const rows = found.results.filter(f => top.has(f.infohash)).map(f => {
+    const g = f.discography ? "Дискографии" : f.year ? "Альбомы по годам" : "Без года";
+    const sep = g !== group ? `<div class="group">${g}</div>` : "";
+    group = g;
+    const r = known.get(f.infohash);
+    const btn = !r ? `<button class="primary" data-act="add" data-hash="${f.infohash}">Добавить</button>`
+      : r.queued ? `<span class="meta ok">в очереди</span>`
+      : `<button data-act="requeue" data-hash="${f.infohash}">В очередь</button>`;
+    const fmt = (f.format ? `<span class="fmt ${f.lossless ? "ll" : ""}">${esc(f.format)}</span>` : "") + quality(f);
+    const when = f.added ? "добавлено в " + new Date(f.added).getFullYear() : "";
+    const title = f.url ? `<a class="t" href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.title)}</a>` : `<span class="t">${esc(f.title)}</span>`;
+    return `${sep}<div class="res"><span class="yr">${f.year || ""}</span><div>${fmt}${title}
+      <div class="meta"><span class="seeds ${f.seeders ? "" : "bad"}">${f.seeders ? "сидов " + f.seeders : "нет сидов"} · личей ${f.leechers}</span> · ${size(f.size)} · ${esc(f.sources.join(", "))}${when ? " · " + when : ""}</div></div>${btn}</div>`;
+  });
+  const failed = fails.length ? " · нет ответа: " + fails.join("; ") : "";
+  const head = found.results.length
+    ? `<div class="meta">Найдено: ${found.results.length}${found.results.length > 100 ? ", показаны 100 с наибольшим числом сидов" : ""}${failed}</div>`
+    : `<div class="meta">Ничего не найдено${document.getElementById("lossless").checked ? " (включён фильтр «только lossless»)" : ""}${failed}</div>`;
+  const near = found.loose && found.results.length
+    ? `<div class="meta warn">Точных совпадений нет, показаны похожие</div>` : "";
+  box.innerHTML = near + head + rows.join("");
+}
+
+// find searches releases for q; withArtist also looks the words up as an
+// artist's name, to offer their discography.
+async function find(q, withArtist = true, discoOf = "") {
+  show("search");
+  if (withArtist) {
+    histAdd(q);
+    artistLookup(q); songLookup(q); song.want = null;
+    if (disco.picked) { disco.picked = ""; discoView(); }
+  }
+  const seq = ++findSeq;
+  searching = true; found = null; results();
+  const ask = q => {
+    const lossless = document.getElementById("lossless").checked ? "1" : "0";
+    const prefer = document.getElementById("prefer").value;
+    return fetch("/api/search?lossless=" + lossless + "&prefer=" + prefer + "&q=" + encodeURIComponent(q))
+      .then(async r => ({ok: r.ok, status: r.status, j: await r.json()}));
+  };
+  try {
+    // An album of a song: also the artist's discographies, which hold it.
+    const [a, d] = await Promise.all([ask(q), discoOf ? ask(discoOf).catch(() => null) : null]);
+    if (seq !== findSeq) return;
+    if (a.status === 404) { searching = false; results(); return msg("Поиск раздач выключен."); }
+    if (!a.ok) { searching = false; results(); return msg("Ошибка поиска: " + (a.j.error || a.status), "bad"); }
+    found = a.j;
+    if (d && d.ok) {
+      const have = new Set(found.results.map(f => f.infohash));
+      const more = d.j.results.filter(f => f.discography && !have.has(f.infohash));
+      found.results = [...found.results.filter(f => f.discography), ...more, ...found.results.filter(f => !f.discography)];
+    }
+  } catch (e) {
+    if (seq !== findSeq) return;
+    msg("Ошибка поиска: " + e.message, "bad");
+  }
+  searching = false;
+  results();
+}
+
+// --- songs: a title, or an artist and a title, as MusicBrainz knows them ---
+
+const song = {list: [], seq: 0, want: null}; // want: the song whose album was asked for
+
+// songKey is a title reduced for matching a track to a song: lower case,
+// letters and digits, no brackets after it.
+function songKey(t) {
+  const base = String(t || "").replace(/\s*[(\[].*$/, "") || String(t || "");
+  return [...base.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/ё/g, "е")]
+    .map(c => GREEK[c] ?? c).join("").replace(/[^\p{L}\p{N}]+/gu, "");
+}
+
+// GREEK spells Greek letters in Latin, as titles do: "Σκοταδι" is
+// "Skotadi" in MusicBrainz.
+const GREEK = {α: "a", β: "b", γ: "g", δ: "d", ε: "e", ζ: "z", η: "e", θ: "th", ι: "i", κ: "k", λ: "l", μ: "m",
+  ν: "n", ξ: "x", ο: "o", π: "p", ρ: "r", σ: "s", ς: "s", τ: "t", υ: "y", φ: "ph", χ: "ch", ψ: "ps", ω: "o"};
+
+// isSong tells a track of a release that is the song: the same title and
+// the same artist. The artist is the track's tag; without one, the release's
+// name or the file's path must hold it. "Rain" by Grey Harbor is not
+// "Rain" by Rain.
+function isSong(r, t, s) {
+  if (songKey(t.title) !== songKey(s.title)) return false;
+  const a = songKey(s.artist);
+  if (!a) return false;
+  if (t.artist) { const ta = songKey(t.artist); return ta.includes(a) || a.includes(ta); }
+  return songKey(r.name + " " + t.path).includes(a);
+}
+
+// songHits are the tracks here that are the song: [{r, t}].
+function songHits(s) {
+  const hits = [];
+  (data && data.releases || []).forEach(r => (r.tracks || []).forEach(t => { if (isSong(r, t, s)) hits.push({r, t}); }));
+  return hits;
+}
+
+async function songLookup(q) {
+  const seq = ++song.seq;
+  song.list = [];
+  songsView();
+  try {
+    const r = await fetch("/api/songs?q=" + encodeURIComponent(q));
+    if (!r.ok || seq !== song.seq) return;
+    song.list = (await r.json()).songs || [];
+  } catch { return; }
+  songsView();
+}
+
+function playTrackButton(r, t, label) {
+  if (!player || r.state !== "ready") return "";
+  const n = t.start || t.end ? t.number : 0;
+  return `<button type="button" class="primary" data-s="play" data-hash="${r.infohash}" data-file="${t.file}" data-n="${n}" title="${esc(r.name)}">${label}</button>`;
+}
+
+let songsKey = "";
+function songsView() {
+  const box = document.getElementById("songs");
+  songsKey = song.list.map(s => songHits(s).length).join();
+  // Those here already first: they play at once.
+  const order = song.list.map((s, i) => ({s, i, hits: songHits(s)}));
+  order.sort((a, b) => (b.hits.length > 0) - (a.hits.length > 0));
+  box.innerHTML = order.map(({s, i, hits: all}) => {
+    const albums = s.albums.map((a, j) => `<button type="button" class="alb-pick" data-s="album" data-i="${i}" data-j="${j}"
+      title="Искать раздачи альбома и дискографии">${esc(a.title)}${a.year ? " (" + a.year + ")" : ""}</button>`).join("");
+    const hits = all.slice(0, 4).map(h => {
+      const extra = (h.t.title.match(/[(\[].*$/) || [""])[0];
+      return playTrackButton(h.r, h.t, "▶ " + esc([h.t.album || h.r.name || h.r.infohash, extra].filter(Boolean).join(" "))) + plusButton(h.r, h.t);
+    }).filter(Boolean);
+    return `<div class="res"><div><span class="meta">Песня:</span> <b>${esc(s.title)}</b> — ${esc(s.artist)}${s.length ? ` <span class="meta">${dur(s.length * 1)}</span>` : ""}
+      ${hits.length ? `<div class="have"><span>Уже есть:</span> ${hits.join(" ")}</div>` : ""}
+      <div>${albums || `<span class="meta">альбомов в MusicBrainz нет</span>`}</div></div></div>`;
+  }).join("");
+}
+
+document.getElementById("songs").addEventListener("click", e => {
+  const b = e.target.closest("button[data-s]");
+  if (!b) return;
+  if (b.dataset.s === "album") {
+    const s = song.list[+b.dataset.i], a = s.albums[+b.dataset.j];
+    song.want = {title: s.title, artist: s.artist};
+    const q = s.artist + " " + a.title;
+    document.getElementById("q").value = q;
+    find(q, false, s.artist);
+    render();
+    document.getElementById("found").scrollIntoView({behavior: "smooth", block: "start"});
+  }
+});
+
+// A track's play button, in a song's row or a release's card.
+document.addEventListener("click", async e => {
+  const b = e.target.closest("button[data-s='play']");
+  if (!b) return;
+  if (remote) return playHere(`/p/r/${b.dataset.hash}.m3u?file=${b.dataset.file}&n=${b.dataset.n}`);
+  b.disabled = true;
+  const name = PLAYER[player.kind] || "плеер";
+  try {
+    const r = await fetch(`/api/player?release=${b.dataset.hash}&file=${b.dataset.file}&n=${b.dataset.n}`, {method: "POST"});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) msg("Не удалось открыть в " + name + ": " + (j.error || r.status), "bad");
+    else msg(`Открыто в ${name}: ${tracksN(j.tracks)}`, "ok");
+  } catch (err) {
+    msg("Ошибка: " + err.message, "bad");
+  }
+  b.disabled = false;
+});
+
+// --- by genre: MusicBrainz knows the genres and their artists ---
+
+const genre = {list: null, picked: [], tab: "artists", page: null, loading: false, err: "", seq: 0};
+try { genre.picked = JSON.parse(localStorage.getItem("tas.genres")) || []; } catch {}
+
+const many = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace(".0", "") + " млн" : n >= 1000 ? Math.round(n / 1000) + " тыс." : String(n);
+
+function genreView() {
+  document.getElementById("chips").innerHTML = genre.picked.map((g, i) =>
+    `<span class="chip">${esc(g)}<button type="button" data-g="drop" data-i="${i}" title="Убрать">×</button></span>`).join("");
+  document.querySelectorAll("#genres .tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === genre.tab));
+  const box = document.getElementById("genreFound");
+  if (!genre.picked.length) { box.innerHTML = `<div class="meta">Один или несколько жанров: подбираются исполнители со всеми сразу.</div>`; return; }
+  const p = genre.page;
+  let rows = "";
+  if (p && genre.tab === "artists") rows = p.items.map(a => {
+    const years = a.begin ? a.begin + "–" + (a.end || "") : "";
+    const info = [a.disambiguation, a.country, years, a.genres && a.genres.join(", ")].filter(Boolean).map(esc).join(" · ");
+    return `<div class="res"><div><a class="t who" href="https://musicbrainz.org/artist/${esc(a.mbid)}" target="_blank" rel="noopener">${esc(a.name)}</a>
+      <div class="meta">${info}${a.listeners ? " · слушателей " + many(a.listeners) : ""}</div></div>
+      <button type="button" data-d="open" data-mbid="${esc(a.mbid)}">Дискография</button>
+      <button type="button" data-g="find" data-q="${esc(a.name)}">Искать раздачи</button></div>`;
+  }).join("");
+  if (p && genre.tab === "compilations") rows = p.items.map(c => `<div class="res"><span class="yr">${c.year || ""}</span><div>
+      <a class="t" href="https://musicbrainz.org/release-group/${esc(c.mbid)}" target="_blank" rel="noopener">${esc(c.title)}</a>
+      <div class="meta">${esc((c.genres || []).join(", "))}</div></div>
+      <button type="button" data-g="find" data-q="${esc(c.title)}">Искать раздачи</button></div>`).join("");
+  const what = genre.tab === "artists" ? "исполнителей" : "сборников";
+  const head = genre.loading && !p ? `<div class="meta">Загрузка…</div>`
+    : genre.err ? `<div class="meta bad">MusicBrainz не ответил: ${esc(genre.err)}</div>`
+    : p && !p.total ? `<div class="meta">Ничего не найдено${genre.picked.length > 1 ? ": ни у кого нет всех жанров сразу" : ""}</div>`
+    : p ? `<div class="meta">В MusicBrainz ${what}: ${p.total}${p.total > p.items.length ? `, показаны ${p.items.length}` : ""}${genre.tab === "artists" ? ", самые слушаемые первыми" : ""}</div>` : "";
+  const more = p && p.next < p.total ? `<div class="actions"><button type="button" data-g="more" ${genre.loading ? "disabled" : ""}>${genre.loading ? "Загрузка…" : "Показать ещё"}</button></div>` : "";
+  box.innerHTML = head + rows + more;
+}
+
+async function genreLoad(more) {
+  const seq = ++genre.seq;
+  if (!more) genre.page = null;
+  genre.loading = true; genre.err = "";
+  genreView();
+  if (!genre.picked.length) { genre.loading = false; return; }
+  const offset = more && genre.page ? genre.page.next : 0;
+  try {
+    const r = await fetch(`/api/genres/${genre.tab}?offset=${offset}&` + genre.picked.map(g => "genre=" + encodeURIComponent(g)).join("&"));
+    const j = await r.json();
+    if (seq !== genre.seq) return;
+    if (!r.ok) genre.err = j.error || r.status;
+    // Each page comes sorted by itself: sort them all as one.
+    else if (more && genre.page) genre.page = {...j, items: genre.page.items.concat(j.items).sort((a, b) => (b.listeners || 0) - (a.listeners || 0))};
+    else genre.page = j;
+  } catch (e) {
+    if (seq !== genre.seq) return;
+    genre.err = e.message;
+  }
+  genre.loading = false;
+  genreView();
+}
+
+function genrePick(g) {
+  g = g.trim().toLowerCase();
+  if (!g || genre.picked.includes(g)) return;
+  genre.picked.push(g);
+  try { localStorage.setItem("tas.genres", JSON.stringify(genre.picked)); } catch {}
+  genreLoad(false);
+}
+
+document.getElementById("genres").addEventListener("toggle", async e => {
+  if (!e.target.open || genre.list) return;
+  genre.list = [];
+  if (genre.picked.length) genreLoad(false); else genreView();
+  try {
+    const r = await fetch("/api/genres");
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.status);
+    genre.list = j.genres;
+    document.getElementById("genreList").innerHTML = j.genres.map(g => `<option value="${esc(g)}">`).join("");
+  } catch (e) {
+    genre.list = null;
+    msg("Список жанров недоступен: " + e.message + ". Жанр можно ввести вручную.", "bad");
+  }
+});
+const genreIn = document.getElementById("genreIn");
+// A genre from the list is taken as soon as it is picked; any other on Enter.
+genreIn.addEventListener("input", e => {
+  if (e.inputType && e.inputType !== "insertReplacementText") return;
+  if (genre.list && genre.list.includes(genreIn.value)) { genrePick(genreIn.value); genreIn.value = ""; }
+});
+genreIn.addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  genrePick(genreIn.value); genreIn.value = "";
+});
+document.getElementById("genres").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.tab && b.dataset.tab !== genre.tab) { genre.tab = b.dataset.tab; genreLoad(false); }
+  if (b.dataset.g === "drop") {
+    genre.picked.splice(+b.dataset.i, 1);
+    try { localStorage.setItem("tas.genres", JSON.stringify(genre.picked)); } catch {}
+    genreLoad(false);
+  }
+  if (b.dataset.g === "more") genreLoad(true);
+  if (b.dataset.g === "find") {
+    document.getElementById("q").value = b.dataset.q;
+    find(b.dataset.q);
+    document.getElementById("found").scrollIntoView({behavior: "smooth", block: "start"});
+  }
+});
+
+// --- artist and discography: MusicBrainz ---
+
+const KINDS = [["album", "Альбомы"], ["ep", "EP"], ["live", "Концертные"], ["compilation", "Сборники"],
+               ["single", "Синглы"], ["other", "Другое"]];
+const disco = {artists: [], seq: 0, mbid: "", d: null, loading: false, err: "", kinds: new Set(["album", "ep"]), picked: ""};
+try { const k = JSON.parse(localStorage.getItem("tas.kinds")); if (k && k.length) disco.kinds = new Set(k); } catch {}
+
+function artistLine(a) {
+  const years = a.begin ? a.begin + "–" + (a.end || "") : "";
+  return [a.disambiguation, a.type, a.country, years, a.genres && a.genres.join(", ")].filter(Boolean).map(esc).join(" · ") +
+    (a.listeners ? " · слушателей " + many(a.listeners) : "");
+}
+
+async function artistLookup(q) {
+  const seq = ++disco.seq;
+  disco.artists = [];
+  artistsView();
+  try {
+    const r = await fetch("/api/artists?q=" + encodeURIComponent(q));
+    if (!r.ok || seq !== disco.seq) return;
+    disco.artists = (await r.json()).artists || [];
+  } catch { return; }
+  artistsView();
+}
+
+function artistsView() {
+  document.getElementById("artists").innerHTML = disco.artists.map(a => `<div class="res"><div>
+    <span class="meta">Исполнитель:</span> <b>${esc(a.name)}</b><div class="meta">${artistLine(a)}</div></div>
+    <button type="button" class="${a.mbid === disco.mbid ? "" : "primary"}" data-d="open" data-mbid="${esc(a.mbid)}">Дискография</button></div>`).join("");
+}
+
+async function discoOpen(mbid) {
+  disco.mbid = mbid; disco.d = null; disco.alike = null; disco.err = ""; disco.loading = true; disco.picked = "";
+  discoView(); artistsView();
+  document.getElementById("disco").scrollIntoView({behavior: "smooth", block: "start"});
+  try {
+    const r = await fetch("/api/artists/" + encodeURIComponent(mbid));
+    const j = await r.json();
+    if (mbid !== disco.mbid) return;
+    if (!r.ok) disco.err = j.error || r.status; else { disco.d = j; alikeLoad(mbid); }
+  } catch (e) {
+    if (mbid !== disco.mbid) return;
+    disco.err = e.message;
+  }
+  disco.loading = false;
+  discoView();
+}
+
+// The results of an album's search go under its row, the rest under the
+// discography.
+function placeFound() {
+  const f = document.getElementById("found"), box = document.getElementById("disco");
+  const row = disco.picked && box.querySelector(".res.picked");
+  if (row) row.after(f); else if (f.parentNode !== box.parentNode || f.previousElementSibling !== box) box.after(f);
+}
+
+function discoView() {
+  const box = document.getElementById("disco");
+  box.after(document.getElementById("found"));
+  box.hidden = !disco.mbid;
+  if (!disco.mbid) { box.innerHTML = ""; return; }
+  const close = `<button type="button" data-d="close">Закрыть</button>`;
+  if (disco.loading) { box.innerHTML = `<div class="res"><div class="meta">Загрузка дискографии…</div>${close}</div>`; return; }
+  if (disco.err) { box.innerHTML = `<div class="res"><div class="meta bad">MusicBrainz не ответил: ${esc(disco.err)}</div>${close}</div>`; return; }
+  const d = disco.d, a = d.artist;
+  // Albums of releases already here, by MusicBrainz id.
+  const have = new Map();
+  (data && data.releases || []).forEach(r => (r.albums || []).forEach(al => have.set(al.mbid, r)));
+  const count = {};
+  d.groups.forEach(g => { count[g.kind] = (count[g.kind] || 0) + 1; });
+  const kinds = KINDS.filter(([k]) => count[k]).map(([k, name]) =>
+    `<button type="button" data-d="kind" data-kind="${k}" class="${disco.kinds.has(k) ? "on" : ""}">${name} ${count[k]}</button>`).join("");
+  const rows = d.groups.filter(g => disco.kinds.has(g.kind)).map(g => {
+    const r = have.get(g.mbid);
+    const mark = r ? `<span class="meta ok" title="${esc(r.name)}">${r.queued ? "в очереди" : "на диске"}</span>` : "";
+    const type = g.kind === "album" ? "" : esc(g.type);
+    return `<div class="res ${g.mbid === disco.picked ? "picked" : ""}"><span class="yr">${g.year || ""}</span>
+      <img class="c" src="/api/covers/${esc(g.mbid)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+      <div><a class="t" href="${MB}${esc(g.mbid)}" target="_blank" rel="noopener">${esc(g.title)}</a>
+      <div class="meta">${[type, mark].filter(Boolean).join(" · ")}</div></div>
+      <button type="button" data-d="album" data-mbid="${esc(g.mbid)}" data-q="${esc(a.name + " " + g.title)}">Искать раздачи</button></div>`;
+  }).join("");
+  box.innerHTML = `<div class="res"><div><h3>${esc(a.name)}</h3><div class="meta">${artistLine(a)} ·
+      <a href="https://musicbrainz.org/artist/${esc(a.mbid)}" target="_blank" rel="noopener">MusicBrainz</a></div></div>
+    <button type="button" data-d="all" data-q="${esc(a.name)}" title="Раздачи с дискографией или несколькими альбомами">Искать дискографии</button>${close}</div>
+    <div class="alike">${alikeView()}</div>
+    <div class="kinds">${kinds}</div>
+    ${rows || `<div class="meta">${d.groups.length ? "Не выбран ни один тип релизов" : "Релизов в MusicBrainz нет"}</div>`}`;
+  placeFound();
+}
+
+// --- similar artists and recommendations: ListenBrainz and Deezer ---
+
+function alikeView() {
+  const a = disco.alike;
+  if (!a) return `<span class="meta">Похожие: загрузка…</span>`;
+  if (a.err) return `<span class="meta">Похожие недоступны: ${esc(a.err)}</span>`;
+  if (!a.list.length) return `<span class="meta">Похожих не найдено</span>`;
+  return `<span class="meta">Похожие:</span>` + a.list.slice(0, 20).map(s =>
+    `<button type="button" data-d="${s.mbid ? "open" : "byname"}" data-mbid="${esc(s.mbid || "")}" data-name="${esc(s.name)}"
+      title="${esc([s.disambiguation, s.listeners ? "слушателей " + many(s.listeners) : "", s.fans ? "фанатов в Deezer " + many(s.fans) : ""].filter(Boolean).join(" · "))}">${esc(s.name)}</button>`).join("");
+}
+
+async function alikeLoad(mbid) {
+  let a;
+  try {
+    const r = await fetch("/api/artists/" + encodeURIComponent(mbid) + "/similar");
+    const j = await r.json();
+    a = r.ok ? {list: j.artists || []} : {err: j.error || r.status};
+  } catch (e) { a = {err: e.message}; }
+  if (mbid !== disco.mbid) return;
+  disco.alike = a;
+  const box = document.querySelector("#disco .alike");
+  if (box) box.innerHTML = alikeView();
+}
+
+// An artist only Deezer names: MusicBrainz is asked for the name.
+async function openByName(name) {
+  try {
+    const r = await fetch("/api/artists?q=" + encodeURIComponent(name));
+    const as = r.ok ? (await r.json()).artists || [] : [];
+    if (as.length) return discoOpen(as[0].mbid);
+  } catch {}
+  document.getElementById("q").value = name;
+  find(name);
+}
+
+const recs = {list: null, loading: false, err: ""};
+
+function recsView() {
+  const box = document.getElementById("recFound");
+  if (recs.loading) { box.innerHTML = `<div class="meta">Подбор… В первый раз до минуты.</div>`; return; }
+  if (recs.err) { box.innerHTML = `<div class="meta bad">Ошибка: ${esc(recs.err)}</div>`; return; }
+  if (!recs.list) { box.innerHTML = ""; return; }
+  if (!recs.list.length) { box.innerHTML = `<div class="meta">Рекомендаций пока нет: они подбираются по исполнителям из очереди и плейлистов.</div>`; return; }
+  const shelves = recs.shelves && recs.shelves.length ? recs.shelves : [{artists: recs.list.slice(0, 12)}];
+  box.innerHTML = `<div class="meta">По исполнителям из очереди и плейлистов
+      <button type="button" data-d="recs">Обновить</button></div>` +
+    shelves.map(sh => `<div class="shelf"><h4>${sh.like ? "Похоже на " + esc(sh.like)
+      : `Для вас <span class="meta">· похожи на нескольких ваших исполнителей</span>`}</h4>
+      <div class="strip">${sh.artists.map(tile).join("")}</div></div>`).join("");
+}
+
+// A hue of its own for each name: the circle of one without a picture.
+const hue = name => [...name].reduce((h, c) => (h * 31 + c.codePointAt(0)) % 360, 7);
+
+function tile(s) {
+  const info = [s.disambiguation, "похож на " + (s.because || []).join(", "),
+    s.listeners ? "слушателей " + many(s.listeners) : s.fans ? "фанатов в Deezer " + many(s.fans) : ""].filter(Boolean).join(" · ");
+  const initial = esc([...s.name.trim()][0] || "?").toUpperCase();
+  const pic = s.deezer ? `<img src="/api/pictures/${s.deezer}" alt="" loading="lazy" onerror="this.remove()">` : "";
+  const n = s.listeners ? many(s.listeners) : s.fans ? many(s.fans) : "";
+  return `<button type="button" class="tile" title="${esc(info)}" data-d="${s.mbid ? "open" : "byname"}"
+      data-mbid="${esc(s.mbid || "")}" data-name="${esc(s.name)}">
+    <span class="pic" style="background: hsl(${hue(s.name)} 35% 45%)">${initial}${pic}</span>
+    <b>${esc(s.name)}</b>${n ? `<span class="meta">${n}</span>` : ""}</button>`;
+}
+
+async function recsLoad() {
+  recs.loading = true; recs.err = ""; recsView();
+  try {
+    const r = await fetch("/api/recommendations");
+    const j = await r.json();
+    if (r.ok) { recs.list = j.artists || []; recs.shelves = j.shelves || []; } else recs.err = j.error || r.status;
+  } catch (e) { recs.err = e.message; }
+  recs.loading = false;
+  recsView();
+}
+
+document.getElementById("recs").addEventListener("toggle", e => { if (e.target.open && !recs.list && !recs.loading) recsLoad(); });
+document.getElementById("recs").addEventListener("click", e => {
+  const b = e.target.closest("button[data-g=find]");
+  if (!b) return;
+  document.getElementById("q").value = b.dataset.q;
+  find(b.dataset.q);
+  document.getElementById("found").scrollIntoView({behavior: "smooth", block: "start"});
+});
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("button[data-d]");
+  if (!b) return;
+  const act = b.dataset.d;
+  if (act === "open") {
+    discoOpen(b.dataset.mbid);
+  } else if (act === "byname") {
+    openByName(b.dataset.name);
+  } else if (act === "recs") {
+    recsLoad();
+  } else if (act === "close") {
+    disco.mbid = ""; disco.d = null; discoView(); artistsView();
+  } else if (act === "kind") {
+    const k = b.dataset.kind;
+    disco.kinds.has(k) ? disco.kinds.delete(k) : disco.kinds.add(k);
+    try { localStorage.setItem("tas.kinds", JSON.stringify([...disco.kinds])); } catch {}
+    discoView();
+  } else if (act === "album" || act === "all") {
+    disco.picked = b.dataset.mbid || "";
+    discoView();
+    document.getElementById("q").value = b.dataset.q;
+    find(b.dataset.q, false);
+    (document.querySelector("#disco .res.picked") || document.getElementById("found")).scrollIntoView({behavior: "smooth", block: "start"});
+  }
+});
+
+document.getElementById("find").addEventListener("submit", e => {
+  e.preventDefault();
+  const q = document.getElementById("q").value.trim();
+  if (q) find(q);
+});
+document.getElementById("lossless").onchange = () => {
+  const q = document.getElementById("q").value.trim();
+  if (q && found) find(q);
+};
+try { document.getElementById("prefer").value = localStorage.getItem("tas.prefer") || ""; } catch {}
+document.getElementById("prefer").onchange = e => {
+  try { localStorage.setItem("tas.prefer", e.target.value); } catch {}
+  const q = document.getElementById("q").value.trim();
+  if (q && found) find(q, false);
+};
+
+let haveKey = "";
+function render() {
+  results();
+  if (song.list.length && song.list.map(s => songHits(s).length).join() !== songsKey) songsView();
+  // The discography marks what is here: redrawn only when that changes.
+  const key = (data.releases || []).map(r => r.infohash + r.queued + (r.albums || []).length).join();
+  if (key !== haveKey) { haveKey = key; if (disco.d) discoView(); }
+  const rels = data.releases || [];
+  const queued = rels.filter(r => r.queued), rest = rels.filter(r => !r.queued);
+  document.getElementById("queue").innerHTML = queued.length ? queued.map(card).join("")
+    : `<div class="card muted">Очередь пуста</div>`;
+  document.getElementById("qCount").textContent = queued.length || "";
+  queueSide(queued, rest);
+  nowInfo();
+  document.getElementById("seedingBlock").hidden = !rest.length;
+  document.getElementById("seeding").innerHTML = rest.map(card).join("");
+  const c = data.cache;
+  document.getElementById("cache").innerHTML = c ? `Кэш: <b>${size(c.used)}</b> из ${size(c.limit)} · ` +
+    `всего скачано ${size(c.downloaded)}, отдано ${size(c.uploaded)} · ratio <b>${c.ratio.toFixed(2)}</b>` : "";
+}
+
+// --- lyrics: LRCLIB, through the daemon ---
+
+const lyricKey = (hash, file, n) => hash + "/" + file + "/" + (n || 0);
+const words = new Map(); // track key -> {loading} | lyrics | {missing} | {err}, shown under the track
+const lyricsCache = new Map();
+
+function wordsText(w) {
+  if (w.err) return "Текст недоступен: " + w.err;
+  if (w.missing) return "Текст не найден";
+  if (w.instrumental) return "Инструментал";
+  return w.plain || "";
+}
+
+// timed: the track's length is known, so LRCLIB's timing can be matched to
+// it; an answer without it is not kept for when it is.
+async function fetchLyrics(hash, file, n, timed) {
+  const k = lyricKey(hash, file, n) + (timed ? "+" : "");
+  if (lyricsCache.has(k)) return lyricsCache.get(k);
+  let res;
+  try {
+    const r = await fetch(`/api/lyrics/${hash}/${file}` + (n ? "?n=" + n : ""));
+    const j = await r.json().catch(() => ({}));
+    res = r.ok ? j : r.status === 404 ? {missing: true} : {err: j.error || r.status};
+  } catch (e) { res = {err: e.message}; }
+  if (!res.err) lyricsCache.set(k, res);
+  return res;
+}
+
+document.addEventListener("click", async e => {
+  const li = e.target.closest("li[data-file]");
+  if (!li || e.target.closest("button")) return;
+  const {hash, file, n} = li.dataset, k = lyricKey(hash, file, +n);
+  if (words.has(k)) { words.delete(k); render(); return; }
+  words.set(k, {loading: true}); render();
+  const w = await fetchLyrics(hash, file, +n, !!li.dataset.timed);
+  if (words.has(k)) { words.set(k, w); render(); }
+});
+
+// --- playlists: songs saved for good ---
+
+const pls = {list: [], open: "", all: false, jobs: []}; // all: the downloads playlist shows every saved song
+try { pls.open = localStorage.getItem("tas.plOpen") || ""; } catch {}
+let plsKey = "";
+const SAVE_STATE = {saving: "сохраняется…", failed: "не сохранилась"};
+
+// savedIDs are the IDs of the tracks saved or being saved: hash/file/n.
+function savedIDs() {
+  const d = pls.list.find(p => p.downloads);
+  return new Map((d ? d.tracks : []).map(t => [t.id, t]));
+}
+
+// plusButton opens the menu of playlists to save a release's track into; a
+// saved one shows ✓ and opens it too, for one more playlist.
+function plusButton(r, t) {
+  if (r.state !== "ready" || !pls.list.length) return "";
+  const n = t.start || t.end ? t.number : 0;
+  const st = savedIDs().get(`${r.infohash}/${t.file}/${n}`);
+  // A track of an album image: what it is cut from, and what to look for instead.
+  const img = n ? (t.path.split(".").pop() || "").toLowerCase() : "";
+  const q = [t.artist, t.album || r.name].filter(Boolean).join(" ");
+  const attrs = `data-pl="menu" data-hash="${r.infohash}" data-file="${t.file}" data-n="${n}" data-img="${esc(img)}" data-q="${esc(q)}"`;
+  if (st && st.state === "saved") return `<button type="button" class="plus saved" ${attrs} title="Сохранена: ${esc(st.path)}. Добавить в плейлист…">✓</button>`;
+  if (st && st.state === "saving") return `<span class="saved-mark meta" title="Сохраняется">…</span>`;
+  return `<button type="button" class="plus" ${attrs} title="Сохранить в плейлист…">+</button>`;
+}
+
+// orphans are the saved songs in no playlist of the user's.
+function orphans(d) {
+  const in_ = new Set(pls.list.filter(p => !p.downloads).flatMap(p => p.tracks.map(t => t.id)));
+  return d.tracks.filter(t => !in_.has(t.id));
+}
+
+// --- the menu of «+»: which playlist the song goes to ---
+
+const menu = {track: null, move: null, rep: null, from: ""}; // track: {infohash, file, n} of the song; move, rep: the ID of a playlist's track to move, to replace
+
+function menuOpen(b) {
+  const box = document.getElementById("plMenu");
+  menu.track = {infohash: b.dataset.hash, file: +b.dataset.file, n: +b.dataset.n};
+  const id = `${b.dataset.hash}/${b.dataset.file}/${b.dataset.n}`;
+  const saved = savedIDs().has(id);
+  const img = b.dataset.img;
+  const look = `<button type="button" data-m="find" data-q="${esc(b.dataset.q)}"><span>Найти раздачу с отдельными треками</span></button>`;
+  if (img && img !== "flac" && img !== "ape") {
+    box.innerHTML = `<div class="img">Трек из образа ${esc(img.toUpperCase())} отдельно не сохраняется.</div>${look}`;
+    return menuPlace(box, b);
+  }
+  const warn = saved ? "" : img === "ape"
+    ? `<div class="img">Трек будет вырезан из образа APE и сохранён в FLAC, без потерь.</div>`
+    : img === "flac" ? `<div class="img">Трек будет вырезан из образа в отдельный FLAC.</div>` : "";
+  const mine = pls.list.filter(p => !p.downloads).map(p => {
+    const has = p.tracks.some(t => t.id === id);
+    return `<button type="button" data-m="add" data-name="${esc(p.name)}" ${has ? "disabled" : ""}><span>${esc(p.name)}</span><span class="meta">${has ? "✓ уже здесь" : p.tracks.length}</span></button>`;
+  }).join("");
+  box.innerHTML = warn + `<div class="meta">${saved ? "Добавить в плейлист" : "Сохранить в плейлист"}</div>${mine}` +
+    (mine ? "<hr>" : "") +
+    `<button type="button" data-m="new"><span>Новый плейлист…</span></button>` +
+    (saved ? "" : `<button type="button" data-m="add" data-name="${esc(DOWNLOADS)}"><span>Только сохранить</span><span class="meta">в «${esc(DOWNLOADS)}»</span></button>`) +
+    (warn ? "<hr>" + look : "");
+  menuPlace(box, b);
+}
+
+function menuPlace(box, b) {
+  box.hidden = false;
+  // Beside the button, inside the window.
+  const r = b.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight;
+  box.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + "px";
+  box.style.top = (r.bottom + h + 8 < innerHeight ? r.bottom + 4 : Math.max(8, r.top - h - 4)) + "px";
+}
+
+function menuClose() { document.getElementById("plMenu").hidden = true; menu.track = null; menu.move = null; menu.rep = null; }
+
+// replaceMenu asks what becomes of a playlist's track another release of
+// it is looked for: out of the playlist, kept in it, or put in another.
+function replaceMenu(b, p) {
+  const box = document.getElementById("plMenu");
+  Object.assign(menu, {track: null, move: null, rep: b.dataset.id, from: p.name});
+  const rows = pls.list.filter(x => !x.downloads && x.name !== p.name)
+    .map(x => `<button type="button" data-m="rep" data-to="${esc(x.name)}"><span>${esc(x.name)}</span><span class="meta">${x.tracks.length}</span></button>`).join("");
+  box.innerHTML = `<div class="meta">Найти другой релиз. Текущая версия:</div>` +
+    `<button type="button" data-m="rep"><span>Убрать из плейлиста</span><span class="meta">останется в «${esc(DOWNLOADS)}»</span></button>` +
+    `<button type="button" data-m="rep" data-keep="1"><span>Оставить</span><span class="meta">новая встанет следом</span></button>` +
+    (rows ? `<hr><div class="meta">Перенести в плейлист</div>${rows}` : "");
+  menuPlace(box, b);
+}
+
+// moveMenu offers the other playlists to move a playlist's track to; from
+// the downloads, to put it in.
+function moveMenu(b, p) {
+  const box = document.getElementById("plMenu");
+  const id = b.dataset.id;
+  Object.assign(menu, {track: null, move: id, from: p.name});
+  const rows = pls.list.filter(x => !x.downloads && x.name !== p.name).map(x => {
+    const has = x.tracks.some(t => t.id === id);
+    return `<button type="button" data-m="move" data-name="${esc(x.name)}" ${has ? "disabled" : ""}><span>${esc(x.name)}</span><span class="meta">${has ? "✓ уже здесь" : x.tracks.length}</span></button>`;
+  }).join("");
+  box.innerHTML = `<div class="meta">${p.downloads ? "Добавить в плейлист" : "Переместить в плейлист"}</div>${rows}`;
+  menuPlace(box, b);
+}
+
+const DOWNLOADS = "Скачанные треки";
+
+async function menuAdd(name) {
+  const t = menu.track;
+  menuClose();
+  await plAsk("POST", plURL(name) + "/tracks", t, name === DOWNLOADS ? "Трек сохраняется" : `Добавлено в «${name}»`);
+}
+
+document.getElementById("plMenu").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-m]");
+  if (!b) return;
+  if (b.dataset.m === "add") return menuAdd(b.dataset.name);
+  if (b.dataset.m === "move") {
+    const id = menu.move, from = menu.from, to = b.dataset.name;
+    menuClose();
+    const p = pls.list.find(x => x.name === from), t = p && p.tracks.find(x => x.id === id);
+    if (!t) return;
+    if (!p.downloads && !confirm(`Переместить «${t.title}» в «${to}»?`)) return;
+    return plAsk("POST", plURL(from) + "/move", {id, to}, p.downloads ? `Добавлено в «${to}»` : `Перемещено в «${to}»`);
+  }
+  if (b.dataset.m === "rep") {
+    const id = menu.rep, from = menu.from, keep = !!b.dataset.keep, to = b.dataset.to || "";
+    menuClose();
+    const p = pls.list.find(x => x.name === from), t = p && p.tracks.find(x => x.id === id);
+    if (!t) return;
+    return plAsk("POST", plURL(from) + "/replace", {id, keep, to}, `Поиск другого релиза «${t.title}» начат`);
+  }
+  if (b.dataset.m === "find") {
+    menuClose();
+    document.getElementById("q").value = b.dataset.q;
+    return find(b.dataset.q);
+  }
+  const name = (prompt("Имя нового плейлиста") || "").trim();
+  if (!name) return menuClose();
+  if (await plAsk("POST", "/api/playlists", {name})) menuAdd(name); else menuClose();
+});
+document.addEventListener("mousedown", e => {
+  if (!document.getElementById("plMenu").hidden && !e.target.closest("#plMenu, button[data-pl=menu], button[data-pl=moveto], button[data-pl=replace]")) menuClose();
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") menuClose(); });
+document.getElementById("center").addEventListener("scroll", menuClose);
+
+// The imports crawl, a song in minutes: asked every 10 s, or at once after
+// one is started or stopped (force).
+let impAt = 0;
+async function plsLoad(force) {
+  try {
+    const r = await fetch("/api/playlists");
+    if (!r.ok) { document.getElementById("pls").innerHTML = `<div class="meta">Плейлисты недоступны: в настройках не задана папка сохранённого.</div>`; return; }
+    pls.list = (await r.json()).playlists || [];
+    if (force || Date.now() - impAt >= 10000) {
+      impAt = Date.now();
+      const j = await fetch("/api/import");
+      pls.jobs = j.ok ? (await j.json()).jobs || [] : [];
+    }
+  } catch { return; }
+  const k = JSON.stringify([pls.list, pls.jobs]);
+  if (k === plsKey) return;
+  plsKey = k;
+  plsView();
+  if (data) { haveKey = ""; render(); }
+}
+
+function plsView() {
+  const names = pls.list.map(p => p.name);
+  if (pls.open && !names.includes(pls.open)) { pls.open = ""; if (view.name === "pl") return show("search"); }
+  plsSide();
+  if (view.name === "pl") plView();
+}
+
+function plsSide() {
+  if (!pls.list.length) return;
+  // An import under way shows beside its playlist; one whose playlist has no
+  // song yet, below them.
+  const busy = pls.jobs.filter(j => !j.replace && (j.state === "waiting" || j.state === "running"));
+  const progress = j => j.state === "waiting" ? "в очереди" : `${j.done} из ${j.total}`;
+  const jobOf = name => busy.find(j => j.playlist === name);
+  // The server orders them: the last listened to first, the downloads last.
+  const rows = pls.list.map(p => { const j = jobOf(p.name); return `<button type="button" class="pli ${view.name === "pl" && p.name === pls.open ? "on" : ""}" data-pl="open" data-name="${esc(p.name)}"
+    title="${p.downloads ? "Сохранённые песни вне плейлистов" : p.played_at ? "Открывался в плеере " + new Date(p.played_at).toLocaleString() : ""}">
+    <span class="t">${esc(p.name)}${j ? ` <span class="meta" title="Импорт">· импорт: ${progress(j)}</span>` : ""}</span><span class="meta">${p.downloads ? orphans(p).length : p.tracks.length}</span></button>`; }).join("") +
+    busy.filter(j => !pls.list.some(p => p.name === j.playlist)).map(j =>
+      `<a class="job" href="/imports"><span class="t">${esc(j.playlist)}</span><span>импорт: ${progress(j)}</span></a>`).join("");
+  const make = `<form id="plNew"><input id="plName" placeholder="Новый плейлист" autocomplete="off"><button type="submit">Создать</button></form>
+    <button type="button" id="plImport" title="Из файла выгрузки данных, CSV, M3U, текста или по ссылке">Импорт плейлистов</button>`;
+  // Imports have a page of their own.
+  document.getElementById("pls").innerHTML = rows + `<div class="plbar">${make}</div>`;
+}
+
+// The icons of the playlist's buttons, drawn in the text's colour.
+const ICON = {
+  rename: '<path d="M11 2.5 13.5 5 5.5 13H3v-2.5z"/><path d="M9.5 4 12 6.5"/>',
+  drop: '<path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.6 6.5v4.5M9.4 6.5v4.5"/>',
+  fix: '<path d="M10.6 1.8a3.6 3.6 0 0 0-3.4 4.7l-5 5a1.5 1.5 0 0 0 2.1 2.1l5-5a3.6 3.6 0 0 0 4.7-3.4l-2.1 2.1-2-.5-.5-2z"/>',
+  move: '<path d="M2 3.5h8M2 7h6M2 10.5h4M9 9.5l3 3-3 3M12 12.5H7"/>',
+  replace: '<path d="M13 6a5.2 5.2 0 0 0-9.6-1.5M3 2v3h3M3 10a5.2 5.2 0 0 0 9.6 1.5M13 14v-3h-3"/>',
+  close: '<path d="M4 4l8 8M12 4l-8 8"/>',
+};
+const icon = (k, attrs, title) => `<button type="button" class="ico ${k === "drop" ? "danger" : ""}" ${attrs} title="${esc(title)}" aria-label="${esc(title)}"><svg viewBox="0 0 16 16">${ICON[k]}</svg></button>`;
+
+// replaceOf is the look for another release of a playlist's track, if one
+// is under way or came to nothing.
+const replaceOf = (p, t) => pls.jobs.findLast(j => j.replace === t.id && j.playlist === p.name);
+
+function replaceView(j) {
+  if (!j) return "";
+  if (j.state === "waiting") return `<span class="meta">в очереди</span>`;
+  if (j.state === "running") return `<span class="meta">поиск другого релиза…</span>`;
+  if (!j.missing.length) return "";
+  return `<span class="meta bad" title="${esc(why(j.missing[0].why))}">другой релиз не найден</span>` +
+    icon("close", `data-pl="unreplace" data-job="${esc(j.id)}"`, "Скрыть");
+}
+
+function plView() {
+  const box = document.getElementById("viewPl");
+  const p = pls.list.find(x => x.name === pls.open);
+  if (!p) { box.innerHTML = `<div class="card meta">Загрузка…</div>`; return; }
+  // The downloads: the songs in no playlist of the user's, unless all are asked
+  // for; the order can be changed only of all.
+  const some = p.downloads && !pls.all;
+  const shown = some ? orphans(p) : p.tracks;
+  const last = shown.length - 1;
+  const order = i => some ? "" : `<button type="button" data-pl="move" data-i="${i}" data-by="-1" ${i ? "" : "disabled"} title="Выше">↑</button><button type="button" data-pl="move" data-i="${i}" data-by="1" ${i < last ? "" : "disabled"} title="Ниже">↓</button>`;
+  const others = pls.list.some(x => !x.downloads && x.name !== p.name);
+  const rows = shown.map((t, i) => {
+    const rj = p.downloads ? null : replaceOf(p, t), busy = rj && !["done", "cancelled"].includes(rj.state);
+    const ops = (others ? icon("move", `data-pl="moveto" data-id="${esc(t.id)}"`, p.downloads ? "Добавить в плейлист…" : "Переместить в другой плейлист…") : "") +
+      (p.downloads ? "" : icon("replace", `data-pl="replace" data-id="${esc(t.id)}" ${busy ? "disabled" : ""}`, "Найти другой релиз…"));
+    return `<li><span class="n meta">${i + 1}</span><span class="t">${esc(t.artist ? t.artist + " — " + t.title : t.title)}
+    ${t.album ? `<span class="meta">· ${esc(t.album)}</span>` : ""}
+    ${t.state !== "saved" ? `<span class="meta ${t.state === "failed" ? "bad" : ""}" title="${esc(t.error || "")}">${SAVE_STATE[t.state] || esc(t.state)}${t.error ? ": " + esc(t.error) : ""}</span>` : ""}
+    ${replaceView(rj)}</span>
+    <span class="ops">${ops}${order(i)}<button type="button" data-pl="del" data-id="${esc(t.id)}" title="${p.downloads ? "Удалить с диска" : "Убрать из плейлиста (файл останется в «" + DOWNLOADS + "»)"}">×</button></span></li>`;
+  }).join("");
+  const actions = [];
+  const saved = p.tracks.some(t => t.state === "saved");
+  // From another device the playlist goes to its player by hand: AIMP on
+  // Android plays a link handed over by the system as one radio stream.
+  if (saved && remote) actions.push(`<button type="button" class="primary" data-pl="file" title="Файл плейлиста на это устройство: песни в нём идут по сети с компьютера">Скачать плейлист</button>`,
+    `<button type="button" data-pl="link" title="Ссылка на плейлист для плеера: песни идут по сети с компьютера">Копировать ссылку</button>`);
+  else if (saved && player) actions.push(`<button type="button" class="primary" data-pl="play">В ${esc(PLAYER[player.kind] || "плеер")}</button>`);
+  if (p.downloads) actions.push(`<button type="button" data-pl="all">${pls.all ? "Только вне плейлистов" : "Показать все"}</button>`);
+  const fx = p.fix;
+  const tools = (p.downloads ? "" : icon("rename", `data-pl="rename"`, "Переименовать") + icon("drop", `data-pl="drop"`, "Удалить плейлист")) +
+    (p.tracks.some(t => t.state === "saved") ? icon("fix", `data-pl="fix" ${fx && fx.running ? "disabled" : ""}`, "Исправить теги: добавить тексты песен, убрать ссылки из комментариев") : "");
+  if (fx && fx.running) actions.push(`<span class="meta">Исправление тегов: ${fx.done} из ${fx.total}</span>`);
+  if (fx && !fx.running) actions.push(`<span class="meta">Исправлено файлов: ${fx.fixed} из ${fx.total}${fx.failed ? `, ошибок: ${fx.failed}` : ""}</span>`);
+  const about = !p.downloads ? ""
+    : some ? `Сохранённые песни вне плейлистов: ${shown.length} из ${p.tracks.length}.`
+    : "Все сохранённые песни.";
+  const empty = some && p.tracks.length ? "Все сохранённые песни есть в плейлистах." : "Плейлист пуст.";
+  const job = pls.jobs.findLast(j => j.playlist === p.name && !j.replace);
+  box.innerHTML = `<div class="card"><div class="title pltitle"><b>${esc(p.name)}</b>${tools}<span class="meta">песен: ${shown.length}</span></div>
+    <div class="meta">${about}${p.file ? (p.downloads ? " Файл плейлиста (все сохранённые): " : "Файл плейлиста: ") + esc(p.file) : ""}</div>
+    ${actions.length ? `<div class="actions">${actions.join("")}</div>` : ""}${job ? jobView(job) : ""}
+    ${rows ? `<ol class="pl">${rows}</ol>` : `<div class="meta">${empty}</div>`}</div>`;
+}
+
+const plURL = name => "/api/playlists/" + encodeURIComponent(name);
+
+async function plAsk(method, url, body, done) {
+  try {
+    const r = await fetch(url, body === undefined ? {method} : {method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    if (!r.ok) { const j = await r.json().catch(() => ({})); msg("Ошибка: " + (j.error || r.status), "bad"); return false; }
+    if (done) msg(done, "ok");
+    return true;
+  } finally {
+    plsLoad(true);
+  }
+}
+
+document.addEventListener("click", async e => {
+  const b = e.target.closest("button[data-pl]");
+  if (!b) return;
+  const p = pls.list.find(x => x.name === pls.open);
+  switch (b.dataset.pl) {
+  case "open":
+    pls.open = b.dataset.name;
+    try { localStorage.setItem("tas.plOpen", pls.open); } catch {}
+    show("pl");
+    break;
+  case "menu":
+    if (!document.getElementById("plMenu").hidden && menu.track && menu.track.infohash === b.dataset.hash &&
+        menu.track.file === +b.dataset.file && menu.track.n === +b.dataset.n) menuClose();
+    else menuOpen(b);
+    break;
+  case "all":
+    pls.all = !pls.all;
+    plView();
+    break;
+  case "move": {
+    const ids = p.tracks.map(t => t.id), i = +b.dataset.i, j = i + +b.dataset.by;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    await plAsk("PUT", plURL(p.name) + "/order", {tracks: ids});
+    break;
+  }
+  case "del":
+    if (p.downloads && !confirm("Удалить песню с диска? Она уйдёт и из всех плейлистов.")) return;
+    await plAsk("DELETE", plURL(p.name) + "/tracks/" + b.dataset.id);
+    break;
+  case "fix":
+    await plAsk("POST", plURL(p.name) + "/fix");
+    break;
+  case "play":
+    await plAsk("POST", plURL(p.name) + "/play", undefined, `Открыто в ${PLAYER[player.kind] || "плеере"}: ${p.name}`);
+    break;
+  case "file": {
+    const a = document.createElement("a");
+    a.href = "/p/s/" + encodeURIComponent(p.name) + ".m3u";
+    a.download = p.name + ".m3u";
+    a.click();
+    break;
+  }
+  case "link":
+    await copyLink(location.origin + "/p/s/" + encodeURIComponent(p.name) + ".m3u");
+    break;
+  case "rename": {
+    const name = prompt("Новое имя плейлиста", p.name);
+    if (name && name !== p.name && await plAsk("PATCH", plURL(p.name), {name})) {
+      pls.open = name.trim();
+    }
+    break;
+  }
+  case "drop":
+    if (confirm(`Удалить плейлист «${p.name}»? Это нельзя отменить. Песни останутся в «Скачанных треках».`)) await plAsk("DELETE", plURL(p.name));
+    break;
+  case "moveto":
+    if (!document.getElementById("plMenu").hidden && menu.move === b.dataset.id) menuClose();
+    else moveMenu(b, p);
+    break;
+  case "replace":
+    if (!document.getElementById("plMenu").hidden && menu.rep === b.dataset.id) menuClose();
+    else replaceMenu(b, p);
+    break;
+  case "unreplace":
+    await plAsk("DELETE", "/api/import/" + encodeURIComponent(b.dataset.job));
+    break;
+  }
+});
+
+document.addEventListener("submit", async e => {
+  if (e.target.id !== "plNew") return;
+  e.preventDefault();
+  const name = document.getElementById("plName").value.trim();
+  if (name && await plAsk("POST", "/api/playlists", {name}, `Плейлист «${name}» создан`)) {
+    pls.open = name;
+    try { localStorage.setItem("tas.plOpen", name); } catch {}
+    show("pl");
+  }
+});
+
+
+// --- import: a file of lists, or a link to a public playlist ---
+
+const imp = {lists: null, busy: false, err: ""};
+const KIND = {playlist: "плейлист", library: "любимые песни", history: "история прослушивания", csv: "таблица", text: "список"};
+const WHY = {"the library does not know the song": "нет в MusicBrainz", "the library knows no album with it": "у песни нет альбомов",
+  "no release of its albums on the indexes": "раздач с её альбомами нет", "no release of the artist's on the indexes": "раздач исполнителя нет",
+  "cancelled": "остановлено", "no title": "без названия"};
+const why = w => WHY[w] || w.replace(/^library: /, "библиотека: ").replace(/^search: /, "поиск: ")
+  .replace(/^releases found, but /, "раздачи нашлись, но ").replace("none brought its metadata in time", "ни одна не ответила вовремя")
+  .replace("the song is not in them", "песни в них нет");
+const trackName = t => t.artist ? t.artist + " — " + t.title : t.title;
+
+function jobState(j) {
+  switch (j.state) {
+  case "waiting": return "в очереди";
+  case "running": return `${j.done} из ${j.total}, найдено ${j.found}`;
+  case "cancelled": return `остановлен, найдено ${j.found} из ${j.done}`;
+  default: return `готово, найдено ${j.found} из ${j.total}`;
+  }
+}
+
+// jobView is the import's state in the playlist's view; the rest of it,
+// the songs not found and looking them up again, is on its page.
+function jobView(j) {
+  const miss = j.missing.length ? `, не найдено ${j.missing.length}` : "";
+  return `<div class="meta" style="margin-top:8px"><b>Импорт:</b> ${jobState(j)}${miss} · <a href="/imports">подробнее</a></div>`;
+}
+
+function impView() {
+  const box = document.getElementById("impBody");
+  const note = imp.err ? `<div class="meta bad" style="margin-top:8px">${esc(imp.err)}</div>` : imp.busy ? `<div class="meta" style="margin-top:8px">Чтение…</div>` : "";
+  if (!imp.lists) {
+    box.innerHTML = `<div class="meta">Выгрузка данных стримингового сервиса (zip целиком или <b>Playlist1.json</b>, <b>YourLibrary.json</b>,
+      <b>Streaming_History_Audio_*.json</b>), CSV со столбцами Track Name и Artist Name(s), M3U или текст: строки «исполнитель — песня».</div>
+      <div class="row"><input type="file" id="impFile" accept=".zip,.json,.csv,.tsv,.txt,.m3u,.m3u8"></div>
+      <div class="row"><textarea id="impURL" class="grow" rows="3" placeholder="Ссылки на открытые плейлисты, по одной в строке (из каждого — до 100 песен)"></textarea><button type="button" data-im="link">Загрузить</button></div>${note}`;
+    return;
+  }
+  const rows = imp.lists.map((l, i) => {
+    const n = l.tracks.length;
+    const top = l.kind === "history" ? `; первые <input type="number" min="1" max="${n}" value="${l.top}" data-i="${i}" data-f="top"> по числу прослушиваний` : "";
+    const peek = l.tracks.slice(0, 3).map(t => esc(trackName(t)) + (t.plays ? ` <span class="meta">(${t.plays})</span>` : "")).join(", ");
+    return `<div class="lst"><input type="checkbox" data-i="${i}" data-f="on" ${l.on ? "checked" : ""}><input type="text" value="${esc(l.name)}" data-i="${i}" data-f="name" title="Имя плейлиста"><span class="meta">${n}</span>
+      <div class="meta">${KIND[l.kind] || ""}${top}<br>${peek}${n > 3 ? "…" : ""}</div></div>`;
+  }).join("");
+  box.innerHTML = `<div class="meta">Песни ищутся в MusicBrainz и на индексах в фоне, по несколько секунд на каждую; найденные сохраняются в плейлист.</div>${rows}
+    <div class="row"><button type="button" class="primary" data-im="go" ${imp.busy ? "disabled" : ""}>Импортировать</button><button type="button" data-im="back">Назад</button></div>${note}`;
+}
+
+function impOpen() { imp.lists = null; imp.err = ""; imp.busy = false; document.getElementById("imp").hidden = false; impView(); }
+function impClose() { document.getElementById("imp").hidden = true; }
+
+// impRead asks the daemon for the lists in a file, or at links, one
+// request each; the lists of all of them are shown together.
+async function impRead(reqs) {
+  imp.busy = true; imp.err = "";
+  impView();
+  const lists = [], bad = [];
+  for (const [url, init, what] of reqs) {
+    try {
+      const r = await fetch(url, init);
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) bad.push(`${what}: ${j.error || r.status}`); else lists.push(...(j.lists || []));
+    } catch (e) { bad.push(`${what}: ${e.message}`); }
+  }
+  imp.busy = false;
+  if (bad.length) imp.err = (lists.length ? "Не прочитано: " : "") + bad.join("; ");
+  // All chosen but a history beside playlists: it is the whole past, not a list.
+  if (lists.length) imp.lists = lists.map(l => ({...l, on: l.kind !== "history" || lists.length === 1, top: Math.min(100, l.tracks.length)}));
+  impView();
+}
+
+async function impGo() {
+  const picked = imp.lists.filter(l => l.on);
+  if (!picked.length) { imp.err = "Не выбран ни один список"; impView(); return; }
+  imp.busy = true; imp.err = "";
+  impView();
+  const bad = [];
+  for (const l of picked) {
+    const tracks = l.kind === "history" ? l.tracks.slice(0, Math.max(1, l.top | 0)) : l.tracks;
+    try {
+      const r = await fetch("/api/import", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({name: l.name, tracks})});
+      if (!r.ok) { const j = await r.json().catch(() => ({})); bad.push(`${l.name}: ${j.error || r.status}`); }
+    } catch (e) { bad.push(`${l.name}: ${e.message}`); }
+  }
+  imp.busy = false;
+  if (bad.length) { imp.err = "Импорт не начат: " + bad.join("; "); impView(); plsLoad(true); return; }
+  impClose();
+  msg(`Импорт начат: ${picked.map(l => `«${l.name}»`).join(", ")}`, "ok");
+  side.tab = "pls"; sideView();
+  plsLoad(true);
+}
+
+document.addEventListener("click", async e => {
+  if (e.target.closest("#plImport")) return impOpen();
+  const b = e.target.closest("button[data-im]");
+  if (!b) return;
+  switch (b.dataset.im) {
+  case "close": return impClose();
+  case "back": imp.lists = null; imp.err = ""; return impView();
+  case "link": {
+    const urls = [...new Set(document.getElementById("impURL").value.split(/\s+/).map(u => u.replace(/[?&]si=[^&\s]*/, "")).filter(Boolean))];
+    if (!urls.length) { imp.err = "Нет ссылок"; return impView(); }
+    return impRead(urls.map(url => ["/api/import/link", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({url})}, url]));
+  }
+  case "go": return impGo();
+  case "drop": {
+    const j = pls.jobs.find(x => x.id === b.dataset.id);
+    const over = !j || j.state === "done" || j.state === "cancelled";
+    if (!over && !confirm(`Остановить импорт в «${j.playlist}»? Найденное останется.`)) return;
+    await plAsk("DELETE", "/api/import/" + encodeURIComponent(b.dataset.id));
+    return;
+  }
+  }
+});
+document.getElementById("imp").addEventListener("change", e => {
+  if (e.target.id === "impFile" && e.target.files[0]) {
+    const f = e.target.files[0], fd = new FormData();
+    fd.append("file", f, f.name);
+    impRead([["/api/import/parse", {method: "POST", body: fd}, f.name]]);
+  }
+});
+document.getElementById("imp").addEventListener("input", e => {
+  const t = e.target, l = imp.lists && imp.lists[+t.dataset.i];
+  if (!l) return;
+  if (t.dataset.f === "on") l.on = t.checked;
+  else if (t.dataset.f === "name") l.name = t.value;
+  else if (t.dataset.f === "top") l.top = +t.value;
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") impClose(); });
+
+// --- now playing ---
+
+const now = {p: null, at: 0, key: "", lyr: null, shift: 0, line: -1};
+
+function nowPos() { return now.p ? now.p.position / 1e6 + (Date.now() - now.at) + now.shift : 0; } // ms
+
+async function playingPoll() {
+  let p = null;
+  try { const r = await fetch("/api/playing"); if (r.status === 200) p = await r.json(); } catch {}
+  now.p = p; now.at = Date.now();
+  document.getElementById("nowEmpty").hidden = !!p;
+  document.getElementById("nowBody").hidden = !p;
+  document.getElementById("barIdle").hidden = !!p;
+  document.querySelector("#barNow .bar").hidden = !p;
+  if (!p) {
+    now.key = "";
+    ["barTitle", "barWho", "nowClock"].forEach(id => { document.getElementById(id).textContent = ""; });
+    document.getElementById("barPos").style.width = "0";
+    return;
+  }
+  const t = p.track, part = t.start || t.end ? t.number : 0;
+  const k = lyricKey(p.infohash, t.file, part);
+  if (k !== now.key) {
+    now.key = k; now.lyr = null; now.shift = 0; now.line = -1;
+    const rel = (data && data.releases || []).find(r => r.infohash === p.infohash);
+    const who = [t.artist, t.album || (rel && rel.name)].filter(Boolean).join(" — ");
+    document.getElementById("nowTitle").textContent = t.title;
+    document.getElementById("nowWho").textContent = who;
+    document.getElementById("barTitle").textContent = t.title;
+    document.getElementById("barWho").textContent = who ? "— " + who : "";
+    nowInfo();
+    document.getElementById("lyr").innerHTML = `<div class="meta">Поиск текста…</div>`;
+    document.getElementById("sync").hidden = true;
+    const l = await fetchLyrics(p.infohash, t.file, part, !!(t.duration || t.end));
+    if (k !== now.key) return;
+    now.lyr = l;
+    lyricsView();
+  }
+}
+
+function lyricsView() {
+  const l = now.lyr, box = document.getElementById("lyr");
+  const synced = l && l.synced && l.synced.length;
+  document.getElementById("sync").hidden = !synced;
+  if (!synced) { box.innerHTML = `<div class="plain">${esc(l ? wordsText(l) : "")}</div>`; return; }
+  box.innerHTML = l.synced.map((s, i) => `<div class="l" data-i="${i}">${esc(s.text) || "♪"}</div>`).join("");
+  now.line = -1;
+  tick();
+}
+
+// tick moves the clock and the line that sounds now.
+function tick() {
+  if (!now.p) return;
+  const len = now.p.track.duration || (now.p.track.end ? now.p.track.end - (now.p.track.start || 0) : 0);
+  const pos = Math.max(0, nowPos());
+  document.getElementById("nowClock").textContent = dur(Math.min(pos * 1e6, len || Infinity)) + (len ? " / " + dur(len) : "");
+  document.getElementById("barPos").style.width = len ? Math.min(100, pos * 1e8 / len).toFixed(2) + "%" : "0";
+  const l = now.lyr;
+  if (!l || !l.synced || !l.synced.length) return;
+  let i = -1;
+  while (i + 1 < l.synced.length && l.synced[i + 1].at / 1e6 <= pos) i++;
+  if (i === now.line) return;
+  now.line = i;
+  const box = document.getElementById("lyr");
+  box.querySelectorAll(".l.on").forEach(e => e.classList.remove("on"));
+  const el = box.querySelector(`.l[data-i="${i}"]`);
+  if (!el) return;
+  el.classList.add("on");
+  // Scroll the box only, never the page.
+  box.scrollTo({top: el.offsetTop - box.clientHeight / 2 + el.clientHeight / 2, behavior: "smooth"});
+}
+
+document.getElementById("lyr").addEventListener("click", e => {
+  const el = e.target.closest(".l");
+  if (!el || !now.lyr) return;
+  // The line clicked sounds now: the clock moves to its start.
+  now.shift += now.lyr.synced[+el.dataset.i].at / 1e6 - nowPos();
+  tick();
+});
+document.getElementById("sync").addEventListener("click", e => {
+  const b = e.target.closest("button[data-sync]");
+  if (b) { now.shift += +b.dataset.sync * 1000; tick(); }
+});
+setInterval(tick, 250);
+
+// nowInfo shows the cover and the tags of the song that plays; redrawn only
+// when they change, so the cover does not blink.
+let nowInfoHTML = "";
+function nowInfo() {
+  let cov = "", info = "";
+  if (now.p) {
+    const p = now.p, t = p.track;
+    const rel = (data && data.releases || []).find(r => r.infohash === p.infohash);
+    const i = rel ? rel.tracks.findIndex(x => x.file === t.file && (x.start || 0) === (t.start || 0)) : -1;
+    const al = i >= 0 ? (rel.albums || []).find(a => a.tracks.includes(i)) : null;
+    const len = t.duration || (t.end ? t.end - (t.start || 0) : 0);
+    const fmt = [(t.path.split(".").pop() || "").toUpperCase(), resolution(t.bits, t.rate)].filter(Boolean).join(" ");
+    const rows = [
+      ["Альбом", al ? al.title : t.album],
+      ["Год", al && al.year],
+      ["Тип", al && al.type],
+      ["Жанр", al && (al.genres || []).join(", ")],
+      ["Трек", (t.disc ? t.disc + "." : "") + (t.number || "")],
+      ["Длина", len ? dur(len) : ""],
+      ["Формат", fmt + (t.start || t.end ? " · из образа + cue" : "")],
+      ["Раздача", rel && rel.name],
+      ["Файл", t.path],
+    ].filter(r => r[1]);
+    if (al) cov = `<img src="/api/covers/${esc(al.mbid)}" alt="" onerror="this.style.visibility='hidden'">`;
+    const acts = [];
+    if (al) acts.push(`<a class="btn" href="${MB}${esc(al.mbid)}" target="_blank" rel="noopener">MusicBrainz</a>`);
+    if (rel && i >= 0) { const plus = plusButton(rel, rel.tracks[i]); if (plus) acts.push(`<span class="meta">В плейлист</span>${plus}`); }
+    info = `<dl class="tags">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` +
+      (acts.length ? `<div class="actions">${acts.join("")}</div>` : "");
+  }
+  if (cov + info === nowInfoHTML) return;
+  nowInfoHTML = cov + info;
+  document.getElementById("nowCover").innerHTML = cov;
+  document.getElementById("nowInfo").innerHTML = info;
+}
+
+// A click on the bar shows the release that plays.
+document.getElementById("barNow").addEventListener("click", () => {
+  if (!now.p) return;
+  open.add(now.p.infohash);
+  show("queue", now.p.infohash);
+});
+
+// --- about: the program, its quick start, changes and log, from files ---
+
+// md renders the Markdown of our documents: headings, lists, code, bold,
+// links, paragraphs.
+function md(text) {
+  const inline = s => esc(s)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/&lt;(https?:\/\/[^\s&]+)&gt;/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')
+    .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, t, u) => /^(https?:|\/)/.test(u) ? `<a href="${u}" target="_blank" rel="noopener">${t}</a>` : t);
+  const out = [];
+  let list = null, para = [], code = null, table = null;
+  const flushPara = () => { if (para.length) out.push(`<p>${inline(para.join(" "))}</p>`); para = []; };
+  const cells = line => line.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+  const flushTable = () => {
+    if (!table) return;
+    const [head, ...rows] = table.filter(r => !r.every(c => /^:?-+:?$/.test(c)));
+    out.push(`<table><tr>${head.map(c => `<th>${inline(c)}</th>`).join("")}</tr>` +
+      rows.map(r => `<tr>${r.map(c => `<td>${inline(c)}</td>`).join("")}</tr>`).join("") + `</table>`);
+    table = null;
+  };
+  const flushList = () => { if (list) out.push(`<${list.tag}>${list.items.map(i => `<li>${inline(i)}</li>`).join("")}</${list.tag}>`); list = null; };
+  for (const line of text.replace(/\r/g, "").split("\n")) {
+    if (code !== null) {
+      if (/^\s*```/.test(line)) { out.push(`<pre><code>${esc(code.join("\n"))}</code></pre>`); code = null; } else code.push(line);
+      continue;
+    }
+    let m;
+    if (/^\s*\|/.test(line)) { flushPara(); flushList(); (table = table || []).push(cells(line)); continue; }
+    flushTable();
+    if (/^\s*```/.test(line)) { flushPara(); flushList(); code = []; }
+    else if ((m = line.match(/^(#{1,4})\s+(.*)$/))) { flushPara(); flushList(); out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); }
+    else if ((m = line.match(/^\s*([-*]|\d+\.)\s+(.*)$/))) {
+      flushPara();
+      const tag = /\d/.test(m[1]) ? "ol" : "ul";
+      if (list && list.tag !== tag && !/^\s/.test(line)) flushList();
+      if (!list) list = {tag, items: []};
+      list.items.push(m[2]);
+    }
+    else if (!line.trim()) { flushPara(); flushList(); }
+    else if (list && /^\s/.test(line)) list.items[list.items.length - 1] += " " + line.trim();
+    else { flushList(); para.push(line.trim()); }
+  }
+  if (code !== null) out.push(`<pre><code>${esc(code.join("\n"))}</code></pre>`);
+  flushPara(); flushList(); flushTable();
+  return `<div class="md">${out.join("")}</div>`;
+}
+
+async function aboutShow(tab) {
+  document.querySelectorAll("#about .tabs button[data-a]").forEach(b => b.classList.toggle("on", b.dataset.a === tab));
+  const body = document.getElementById("aboutBody");
+  if (tab === "info") {
+    body.innerHTML = `<div class="md"><h1>tas</h1><p>Версия <b>${esc(document.getElementById("version").textContent)}</b></p>
+      <p>Lossless-музыка из торрентов: поиск раздач, загрузка только того, что играет, воспроизведение в своём плеере.</p></div>`;
+    return;
+  }
+  body.innerHTML = "";
+  let text = "";
+  try { const r = await fetch("/api/about/" + tab); if (r.ok) text = await r.text(); } catch {}
+  if (!document.querySelector(`#about .tabs button.on[data-a="${tab}"]`)) return;
+  body.innerHTML = tab === "log" ? `<pre>${esc(text)}</pre>` : md(text);
+  if (tab === "log") body.scrollTop = body.scrollHeight;
+}
+document.getElementById("aboutOpen").onclick = () => { document.getElementById("about").hidden = false; aboutShow("info"); };
+document.getElementById("about").addEventListener("click", e => {
+  if (e.target.id === "about") { e.target.hidden = true; return; }
+  const b = e.target.closest("button[data-a]");
+  if (!b) return;
+  if (b.dataset.a === "close") document.getElementById("about").hidden = true;
+  else aboutShow(b.dataset.a);
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") document.getElementById("about").hidden = true; });
+
+// --- the middle: the search, the queue or a playlist ---
+
+const view = {name: "search", focus: ""};
+try { view.name = localStorage.getItem("tas.view") || "search"; } catch {}
+
+// show puts name in the middle; focus is a release of the queue to scroll to.
+function show(name, focus) {
+  const center = document.getElementById("center");
+  if (name !== view.name) center.scrollTop = 0;
+  view.name = name; view.focus = focus || "";
+  try { localStorage.setItem("tas.view", name); } catch {}
+  document.getElementById("viewSearch").hidden = name !== "search";
+  document.getElementById("viewQueue").hidden = name !== "queue";
+  document.getElementById("viewPl").hidden = name !== "pl";
+  document.getElementById("crumb").hidden = name === "search";
+  if (name === "pl") plView();
+  plsSide();
+  if (data) render();
+  const el = focus && document.getElementById("r-" + focus);
+  if (el) el.scrollIntoView({block: "start"});
+}
+document.getElementById("toSearch").onclick = () => show("search");
+document.getElementById("allQueue").onclick = () => show("queue");
+
+// --- the left column: playlists, the queue, the searches made ---
+
+const side = {tab: "pls"};
+try { side.tab = localStorage.getItem("tas.side") || "pls"; } catch {}
+if (side.tab === "dl") side.tab = "pls"; // the tab of 0.32, now a page of its own
+
+function sideView() {
+  document.querySelectorAll("#leftTabs button").forEach(b => b.classList.toggle("on", b.dataset.side === side.tab));
+  document.getElementById("sidePls").hidden = side.tab !== "pls";
+  document.getElementById("sideQueue").hidden = side.tab !== "queue";
+  document.getElementById("sideHist").hidden = side.tab !== "hist";
+}
+document.getElementById("leftTabs").addEventListener("click", e => {
+  const b = e.target.closest("button[data-side]");
+  if (!b) return;
+  side.tab = b.dataset.side;
+  try { localStorage.setItem("tas.side", side.tab); } catch {}
+  sideView();
+});
+
+// speed is each release's transfer between the last two looks: bytes per
+// second down (verified on disk) and up.
+const speed = new Map();
+function measure(rels) {
+  const at = Date.now();
+  rels.forEach(r => {
+    const s = r.stats;
+    if (!s) return;
+    const p = speed.get(r.infohash), dt = p ? (at - p.at) / 1000 : 0;
+    speed.set(r.infohash, {at, got: s.completed, sent: s.uploaded,
+      down: dt > 0.5 ? Math.max(0, (s.completed - p.got) / dt) : 0,
+      up: dt > 0.5 ? Math.max(0, (s.uploaded - p.sent) / dt) : 0});
+  });
+}
+const perSec = n => size(Math.round(n)) + "/с";
+
+function queueItem(r) {
+  const s = r.stats, sp = speed.get(r.infohash) || {};
+  const pct = s && s.length ? 100 * s.completed / s.length : 0;
+  const got = r.state === "metadata" ? `<span class="warn">ожидание метаданных</span>`
+    : r.state === "failed" ? `<span class="bad">ошибка</span>`
+    : !s || !s.length ? ""
+    : s.completed >= s.length ? `<span class="ok">скачан</span>`
+    : `↓ ${pct.toFixed(pct < 10 ? 1 : 0)}%` + (sp.down >= 1024 ? " · " + perSec(sp.down) : "");
+  const sent = `↑ ${size(r.seed.uploaded)}` + (sp.up >= 1024 ? " · " + perSec(sp.up) : "") +
+    (r.queued ? "" : " · " + (VERDICT[r.verdict] || r.verdict));
+  const playing = now.p && now.p.infohash === r.infohash ? `<span class="ok" title="Сейчас играет">♪</span> ` : "";
+  const play = r.state === "ready" && player
+    ? `<button type="button" class="primary" data-act="play" data-hash="${r.infohash}" title="В ${esc(PLAYER[player.kind] || "плеер")}">▶</button>` : "";
+  return `<div class="qi ${view.name === "queue" && view.focus === r.infohash ? "on" : ""}" data-q="${r.infohash}" title="${esc(r.name)}: ratio ${r.ratio.toFixed(2)}, отдано ${size(r.seed.uploaded)}">
+    <div class="qn">${playing}${esc(r.name || r.infohash)}</div>
+    ${s && s.length && s.completed < s.length ? `<div class="bar"><div style="width:${pct.toFixed(2)}%"></div></div>` : ""}
+    <div class="qrow"><span class="meta">${[got, sent].filter(Boolean).join(" · ")}</span>${play}</div></div>`;
+}
+
+function queueSide(queued, rest) {
+  document.getElementById("qside").innerHTML = (queued.length ? queued.map(queueItem).join("") : `<div class="meta">Очередь пуста</div>`) +
+    (rest.length ? `<div class="group">Вне очереди, раздаются</div>` + rest.map(queueItem).join("") : "");
+}
+
+document.getElementById("qside").addEventListener("click", e => {
+  const it = e.target.closest(".qi");
+  if (!it || e.target.closest("button")) return;
+  open.add(it.dataset.q);
+  show("queue", it.dataset.q);
+});
+
+const hist = {list: []};
+try { hist.list = JSON.parse(localStorage.getItem("tas.history")) || []; } catch {}
+
+function histSave() {
+  try { localStorage.setItem("tas.history", JSON.stringify(hist.list)); } catch {}
+  histView();
+}
+function histAdd(q) {
+  hist.list = [q, ...hist.list.filter(x => x.toLowerCase() !== q.toLowerCase())].slice(0, 50);
+  histSave();
+}
+function histView() {
+  document.getElementById("hist").innerHTML = hist.list.length
+    ? hist.list.map((q, i) => `<div class="hi"><button type="button" class="hq" data-h="go" data-i="${i}">${esc(q)}</button>
+        <button type="button" data-h="drop" data-i="${i}" title="Удалить из истории">×</button></div>`).join("") +
+      `<div class="actions"><button type="button" data-h="clear">Очистить</button></div>`
+    : `<div class="meta">История поиска пуста</div>`;
+}
+document.getElementById("hist").addEventListener("click", e => {
+  const b = e.target.closest("button[data-h]");
+  if (!b) return;
+  if (b.dataset.h === "go") {
+    const q = hist.list[+b.dataset.i];
+    document.getElementById("q").value = q;
+    find(q);
+  } else if (b.dataset.h === "drop") {
+    hist.list.splice(+b.dataset.i, 1);
+    histSave();
+  } else if (b.dataset.h === "clear") {
+    hist.list = [];
+    histSave();
+  }
+});
+
+// The list is polled brief: without the tracks and the albums, a fraction
+// of the size. Those are kept here per release and asked for again when its
+// rev changes. The first look takes the whole list at once.
+const full = new Map(); // infohash -> {rev, tracks, albums}
+const keep = r => full.set(r.infohash, {rev: r.rev, tracks: r.tracks || [], albums: r.albums || []});
+let refreshing = false;
+async function refresh() {
+  playingPoll();
+  plsLoad();
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    if (!full.size) {
+      const r = await fetch("/api/releases");
+      data = await r.json();
+      (data.releases || []).forEach(keep);
+    } else {
+      const d = await (await fetch("/api/releases?brief=1")).json();
+      const rels = d.releases || [];
+      const stale = rels.filter(r => { const f = full.get(r.infohash); return !f || f.rev !== r.rev; });
+      await Promise.all(stale.map(async r => {
+        try { const x = await (await fetch("/api/releases/" + r.infohash)).json(); if (x.infohash) keep(x); } catch {}
+      }));
+      const alive = new Set(rels.map(r => r.infohash));
+      for (const k of full.keys()) if (!alive.has(k)) full.delete(k);
+      rels.forEach(r => { const f = full.get(r.infohash) || {tracks: [], albums: []}; r.tracks = f.tracks; r.albums = f.albums; });
+      data = d;
+    }
+    measure(data.releases || []);
+    render();
+  } catch (e) {
+    msg("Нет связи с программой", "bad");
+  } finally {
+    refreshing = false;
+  }
+}
+
+async function add(body, type) {
+  msg("Добавление…");
+  try {
+    const r = await fetch("/api/releases?wait=10s", {method: "POST", headers: {"Content-Type": type}, body});
+    const j = await r.json();
+    if (!r.ok) return msg("Ошибка: " + (j.error || r.status), "bad");
+    msg(r.status === 202 ? "Добавлено, ожидание метаданных" : "Добавлено: " + j.name, "ok");
+    document.getElementById("magnet").value = "";
+  } catch (e) {
+    msg("Ошибка: " + e.message, "bad");
+  }
+  refresh();
+}
+
+document.getElementById("add").addEventListener("submit", e => {
+  e.preventDefault();
+  const v = document.getElementById("magnet").value.trim();
+  if (v) add(v, "text/plain");
+});
+document.getElementById("pick").onclick = () => document.getElementById("file").click();
+document.getElementById("file").onchange = e => { const f = e.target.files[0]; if (f) add(f, "application/x-bittorrent"); e.target.value = ""; };
+const form = document.getElementById("add");
+// The form is in a fold: it opens to show where the file goes.
+document.addEventListener("dragover", e => { e.preventDefault(); document.getElementById("manual").open = true; form.classList.add("drag"); });
+document.addEventListener("dragleave", e => { if (!e.relatedTarget) form.classList.remove("drag"); });
+document.addEventListener("drop", e => {
+  e.preventDefault();
+  form.classList.remove("drag");
+  const f = e.dataTransfer.files[0];
+  if (f) return add(f, "application/x-bittorrent");
+  const t = e.dataTransfer.getData("text");
+  if (t) add(t.trim(), "text/plain");
+});
+
+document.addEventListener("toggle", e => {
+  const h = e.target.dataset && e.target.dataset.hash;
+  if (!h) return;
+  e.target.open ? open.add(h) : open.delete(h);
+}, true);
+
+document.addEventListener("click", async e => {
+  const b = e.target.closest("button[data-act]");
+  if (!b) return;
+  const h = b.dataset.hash, act = b.dataset.act;
+  const r = (data.releases || []).find(x => x.infohash === h);
+  const kept = r && r.saved_to ? ` Сохранённая копия в ${r.saved_to} останется.` : "";
+  if (act === "purge" && !confirm(`Удалить «${r ? r.name : h}» с диска? Раздача прекратится.${kept}`)) return;
+  b.disabled = true;
+  if (act === "play") { await openPlayer(h); b.disabled = false; return; }
+  if (act === "requeue") return add("magnet:?xt=urn:btih:" + h, "text/plain");
+  if (act === "add") {
+    const f = found && found.results.find(x => x.infohash === h);
+    return add(f ? f.magnet : "magnet:?xt=urn:btih:" + h, "text/plain");
+  }
+  const res = act === "save" || act === "unsave"
+    ? await fetch("/api/releases/" + h + "/save", {method: act === "save" ? "POST" : "DELETE"})
+    : await fetch("/api/releases/" + h + (act === "purge" ? "?purge=1" : ""), {method: "DELETE"});
+  if (!res.ok) msg("Ошибка: " + ((await res.json().catch(() => ({}))).error || res.status), "bad");
+  refresh();
+});
+
+// Asks the daemon to write the playlist to a file and open it in the player:
+// AIMP expands only a playlist file into tracks, not a URL.
+async function openPlayer(hash) {
+  if (remote) return playHere(hash ? `/p/r/${hash}.m3u` : "/p/queue.m3u");
+  const name = PLAYER[player.kind] || "плеер";
+  try {
+    const r = await fetch("/api/player" + (hash ? "?release=" + hash : ""), {method: "POST"});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return msg("Не удалось открыть в " + name + ": " + (j.error || r.status), "bad");
+    msg(`Открыто в ${name}: ${tracksN(j.tracks)}`, "ok");
+  } catch (e) {
+    msg("Ошибка: " + e.message, "bad");
+  }
+}
+document.getElementById("playQueue").onclick = () => openPlayer("");
+Promise.all([
+  fetch("/api/player").then(r => r.ok ? r.json() : null).catch(() => null),
+  fetch("/api/client").then(r => r.ok ? r.json() : {local: true}).catch(() => ({local: true})),
+]).then(([p, c]) => {
+  remote = !c.local;
+  player = remote ? {kind: "device"} : p;
+  document.getElementById("remoteNote").hidden = !remote;
+  p = player;
+  const b = document.getElementById("playQueue");
+  b.hidden = !p;
+  if (p) {
+    b.textContent = "Очередь в " + (PLAYER[p.kind] || "плеер");
+    b.title = remote ? "Все раздачи очереди одним плейлистом — в плеер этого устройства"
+      : "Все раздачи очереди одним плейлистом, по альбомам";
+  }
+  if (data) render();
+  if (pls.list.length) plsView();
+});
+
+document.getElementById("copy").onclick = () => copyLink(location.origin + "/p/queue.m3u");
+
+// copyLink puts a link on the clipboard. A page opened by a network address
+// over http has no navigator.clipboard (not a secure context): there the
+// link is copied from a hidden text field.
+async function copyLink(url) {
+  try {
+    await navigator.clipboard.writeText(url);
+  } catch {
+    const t = document.createElement("textarea");
+    t.value = url;
+    t.readOnly = true;
+    t.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+    document.body.appendChild(t);
+    t.select();
+    const ok = document.execCommand("copy");
+    t.remove();
+    if (!ok) return msg(url);
+  }
+  msg("Ссылка скопирована: " + url, "ok");
+}
+
+// The daemon started anew, perhaps a new version: this page's code may be
+// the old one, so the page is loaded again.
+let started = "";
+async function health() {
+  try {
+    const j = await (await fetch("/api/health")).json();
+    if (started && j.started !== started) return location.reload();
+    started = j.started;
+    document.getElementById("version").textContent = j.version || "";
+  } catch {}
+}
+sideView();
+histView();
+show(view.name === "pl" && !pls.open ? "search" : view.name);
+if (location.hash === "#import") { history.replaceState(null, "", "/"); impOpen(); }
+health();
+setInterval(() => { if (!document.hidden) health(); }, 10000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) health(); });
+refresh();
+setInterval(() => { if (!document.hidden) refresh(); }, 3000);
+</script>
+</body>
+</html>

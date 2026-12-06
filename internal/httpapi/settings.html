@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tas · настройки</title>
+<style>
+:root {
+  --bg: #f6f6f4; --card: #fff; --fg: #1d1d1b; --muted: #6b6b66; --line: #e3e3de;
+  --bar: #3d7be0; --ok: #2f8a4a; --warn: #b7791f; --bad: #c0392b; --btn: #ececea;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161615; --card: #20201e; --fg: #e8e8e3; --muted: #9a9a93; --line: #33332f;
+          --bar: #5b95f0; --ok: #4fb46b; --warn: #d9a441; --bad: #e0645a; --btn: #2c2c29; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg);
+       font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 760px; margin: 0 auto; }
+header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+header h1 { font-size: 20px; margin: 0; flex: 1; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
+     font-weight: 600; margin: 20px 0 8px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 14px; margin-bottom: 10px; }
+.row { padding: 10px 0; border-top: 1px solid var(--line); }
+.row:first-child { border-top: 0; }
+.row label { display: block; font-weight: 600; margin-bottom: 4px; }
+.row input, .row select { width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px;
+                          background: var(--bg); color: var(--fg); font: inherit; }
+.row input:disabled, .row select:disabled { opacity: .6; }
+.row.bad input, .row.bad select { border-color: var(--bad); }
+.hint { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.note { font-size: 13px; margin-top: 4px; }
+button, .btn { font: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px;
+               background: var(--btn); color: var(--fg); cursor: pointer; text-decoration: none; white-space: nowrap; }
+button.primary { background: var(--bar); border-color: var(--bar); color: #fff; }
+button:disabled { opacity: .6; cursor: default; }
+.bar { position: sticky; bottom: 0; background: var(--bg); padding: 10px 0; display: flex; gap: 8px;
+       align-items: center; flex-wrap: wrap; border-top: 1px solid var(--line); }
+#msg { flex: 1; min-width: 200px; font-size: 13px; white-space: pre-line; }
+#pending { border-color: var(--warn); padding: 10px 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+#pending > span { flex: 1; min-width: 200px; }
+.ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+.muted { color: var(--muted); }
+.line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.line input[type=file] { flex: 1; min-width: 200px; width: auto; }
+.net-main { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.net-main .qr { width: 148px; height: 148px; padding: 8px; background: #fff; border-radius: 6px;
+                border: 1px solid var(--line); image-rendering: pixelated; }
+.net-main .addr { flex: 1; min-width: 200px; }
+.net-main a { font-size: 16px; font-weight: 600; color: var(--bar); overflow-wrap: anywhere; }
+.net-other summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.net-other .item { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px 0; }
+.net-other .item a { color: var(--fg); overflow-wrap: anywhere; flex: 1; min-width: 160px; }
+.net-other .qr { width: 120px; height: 120px; padding: 6px; background: #fff; border-radius: 6px;
+                 border: 1px solid var(--line); image-rendering: pixelated; flex-basis: auto; }
+code { font-size: 12px; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Настройки</h1>
+  <a class="btn" href="/">← На главную</a>
+</header>
+<div id="pending" class="card" hidden>
+  <span><span class="warn">Изменения вступят в силу после перезапуска. Воспроизведение на это время прервётся.</span>
+    <span id="failed" class="bad"></span></span>
+  <button class="primary" id="restart" type="button">Перезапустить</button>
+</div>
+<form id="form"></form>
+<section id="network" hidden>
+  <h2>Доступ из сети</h2>
+  <div class="card" id="network-list"></div>
+</section>
+<h2>Резервная копия</h2>
+<div class="card">
+  <div class="row">
+    <label>Создать</label>
+    <a class="btn" href="/api/backup" download>Скачать копию</a>
+    <div class="hint">Очередь раздач, плейлисты, импорты и библиотека раздач. Музыкальные файлы в копию
+      не входят и после восстановления скачиваются заново.</div>
+  </div>
+  <div class="row">
+    <label for="bk-file">Восстановить</label>
+    <div class="line"><input type="file" id="bk-file" accept=".zip">
+      <button id="bk-load" type="button" disabled>Восстановить</button></div>
+    <div class="hint">Очередь, плейлисты и импорты заменяются данными из копии; текущие сохраняются в папке
+      данных, в <code>replaced-…</code>. Программа перезапустится, воспроизведение прервётся.</div>
+    <div class="note" id="bk-msg"></div>
+  </div>
+</div>
+<div class="bar">
+  <span id="msg" class="muted"></span>
+  <button class="primary" type="submit" form="form" id="save">Сохранить</button>
+</div>
+<p class="muted" id="file"></p>
+</main>
+<script>
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;"}[c]));
+const msg = (text, cls) => { const m = document.getElementById("msg"); m.className = cls || "muted"; m.textContent = text; };
+let view = null;
+
+function field(s) {
+  const locked = s.origin === "flag" || s.origin === "env";
+  const id = "f-" + s.key;
+  const attrs = `id="${id}" name="${esc(s.key)}" ${locked ? "disabled" : ""}`;
+  let input;
+  if (s.choices) {
+    input = `<select ${attrs}>${s.choices.map(c => `<option ${c === s.value ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`;
+  } else {
+    const list = s.suggest ? `<datalist id="${id}-l">${s.suggest.map(c => `<option value="${esc(c)}">`).join("")}</datalist>` : "";
+    input = `<input ${attrs} value="${esc(s.value)}" placeholder="${esc(s.default)}" ${s.suggest ? `list="${id}-l"` : ""} autocomplete="off">${list}`;
+  }
+  const notes = [];
+  if (locked) notes.push(`<span class="warn">Задано ${s.origin === "flag" ? "флагом -" + esc(s.key) + " при запуске" : "переменной " + esc(s.env) + " (или в .env)"}, здесь не изменяется.</span>`);
+  if (s.value !== s.running) notes.push(`<span class="warn">До перезапуска действует «${esc(s.running)}».</span>`);
+  if (!locked && s.value !== s.default) notes.push(`<span class="muted">По умолчанию: «${esc(s.default) || "пусто"}».</span>`);
+  return `<div class="row" data-key="${esc(s.key)}"><label for="${id}">${esc(s.label)}</label>${input}
+    <div class="hint">${esc(s.hint)}</div>${notes.length ? `<div class="note">${notes.join(" ")}</div>` : ""}</div>`;
+}
+
+function render() {
+  const groups = [];
+  for (const s of view.settings) {
+    let g = groups.find(g => g.name === s.group);
+    if (!g) groups.push(g = {name: s.group, items: []});
+    g.items.push(s);
+  }
+  document.getElementById("form").innerHTML = groups.map(g => `<h2>${esc(g.name)}</h2><div class="card">${g.items.map(field).join("")}</div>`).join("");
+  const network = view.network_urls || [];
+  document.getElementById("network").hidden = !network.length;
+  // The first address is the one of the default route, Wi-Fi or Ethernet;
+  // the rest are mostly virtual machines' adapters.
+  const link = url => `<a href="${esc(url)}" target="_blank" rel="noreferrer">${esc(url)}</a>`;
+  document.getElementById("network-list").innerHTML = !network.length ? "" :
+    `<div class="row net-main">
+       <img class="qr" src="/api/network/qr/0" alt="QR: ${esc(network[0])}">
+       <div class="addr">${link(network[0])}
+         <div class="hint">Адрес программы в локальной сети: с телефона или другого компьютера в той же сети.</div></div>
+     </div>` +
+    (network.length > 1 ? `<details class="row net-other"><summary>Другие адреса (${network.length - 1})</summary>
+       ${network.slice(1).map((url, j) => `<div class="item">${link(url)}
+         <button type="button" data-qr="${j + 1}" title="QR-код этого адреса">QR</button>
+         <img class="qr" id="qr-${j + 1}" alt="QR: ${esc(url)}" hidden></div>`).join("")}
+       <div class="hint">Обычно это адаптеры виртуальных машин: с телефона они недоступны.</div></details>` : "");
+  document.querySelectorAll("[data-qr]").forEach(button => button.onclick = () => {
+    const image = document.getElementById("qr-" + button.dataset.qr);
+    if (!image.src) image.src = "/api/network/qr/" + button.dataset.qr;
+    image.hidden = !image.hidden;
+  });
+  document.getElementById("pending").hidden = !view.restart;
+  document.getElementById("failed").textContent = view.failed
+    ? " С сохранёнными настройками запуск не удался, действуют прежние: " + view.failed : "";
+  document.getElementById("file").innerHTML = `Настройки хранятся в <code>${esc(view.file)}</code>. Флаги запуска и переменные TAS_* (в том числе из .env) имеют приоритет над этим файлом.`;
+}
+
+async function load() {
+  const r = await fetch("/api/settings");
+  view = await r.json();
+  if (!r.ok) return msg("Не удалось загрузить настройки: " + (view.error || r.status), "bad");
+  render();
+}
+
+document.getElementById("form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const values = {};
+  for (const el of e.target.elements) if (el.name && !el.disabled) values[el.name] = el.value.trim();
+  document.querySelectorAll(".row.bad").forEach(r => r.classList.remove("bad"));
+  const b = document.getElementById("save");
+  b.disabled = true;
+  try {
+    const r = await fetch("/api/settings", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify(values)});
+    const j = await r.json();
+    if (!r.ok) {
+      msg("Не сохранено:\n" + (j.error || r.status), "bad");
+      for (const s of view.settings) if ((j.error || "").includes(s.label)) document.querySelector(`.row[data-key="${s.key}"]`)?.classList.add("bad");
+    } else {
+      view = j;
+      render();
+      msg(view.restart ? "Сохранено. Требуется перезапуск." : "Сохранено.", "ok");
+    }
+  } catch (err) {
+    msg("Не сохранено: " + err.message, "bad");
+  }
+  b.disabled = false;
+});
+
+// After a restart the daemon may answer at another address: the one saved.
+function nextBase() {
+  const listen = view.settings.find(s => s.key === "listen").value;
+  const i = listen.lastIndexOf(":");
+  let host = listen.slice(0, i), port = listen.slice(i + 1);
+  if (host === "" || host === "0.0.0.0" || host === "[::]") host = location.hostname;
+  return `${location.protocol}//${host.includes(":") && !host.startsWith("[") ? "[" + host + "]" : host}:${port}`;
+}
+
+document.getElementById("restart").onclick = () => restart(document.getElementById("restart"));
+
+async function restart(b) {
+  b.disabled = true;
+  const base = nextBase();
+  try {
+    const r = await fetch("/api/restart", {method: "POST"});
+    if (!r.ok) { const j = await r.json().catch(() => ({})); b.disabled = false; return msg("Перезапуск не удался: " + (j.error || r.status), "bad"); }
+  } catch (err) {
+    b.disabled = false;
+    return msg("Перезапуск не удался: " + err.message, "bad");
+  }
+  msg("Перезапуск…");
+  // At this address the old run answers until it is gone: wait for another
+  // start time. Another address is another origin, whose answers the page
+  // cannot read: any answer there is the new run.
+  const same = base === location.origin;
+  for (let i = 0; i < 60; i++) {
+    await new Promise(r => setTimeout(r, 1000));
+    try {
+      if (same) {
+        const j = await (await fetch("/api/health", {cache: "no-store"})).json();
+        if (j.started !== started) { location.href = "/settings"; return; }
+      } else {
+        await fetch(base + "/api/health", {mode: "no-cors", cache: "no-store"});
+        location.href = base + "/settings";
+        return;
+      }
+    } catch {}
+  }
+  // The new address may be another origin the page cannot ask: go there.
+  msg("Нет ответа по адресу " + base + "/", "bad");
+  location.href = base + "/settings";
+}
+
+const bkFile = document.getElementById("bk-file"), bkLoad = document.getElementById("bk-load");
+const bkMsg = (text, cls) => { const m = document.getElementById("bk-msg"); m.className = "note " + (cls || "muted"); m.textContent = text; };
+bkFile.onchange = () => { bkLoad.disabled = !bkFile.files.length; bkMsg(""); };
+bkLoad.onclick = async () => {
+  bkLoad.disabled = true;
+  bkMsg("Проверка копии…");
+  try {
+    const r = await fetch("/api/backup", {method: "POST", headers: {"Content-Type": "application/zip"}, body: bkFile.files[0]});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { bkLoad.disabled = false; return bkMsg("Копия не принята: " + (j.error || r.status), "bad"); }
+    const when = j.created ? new Date(j.created).toLocaleString("ru-RU") : "?";
+    bkMsg(`Копия от ${when} (tas ${j.version || "?"}, файлов: ${j.files}). Перезапуск…`, "ok");
+  } catch (err) {
+    bkLoad.disabled = false;
+    return bkMsg("Копия не принята: " + err.message, "bad");
+  }
+  restart(bkLoad);
+};
+
+let started = null; // this run's start, from /api/health
+fetch("/api/health").then(r => r.json()).then(j => { started = j.started; }).catch(() => {});
+load().catch(e => msg("Нет связи с программой: " + e.message, "bad"));
+</script>
+</body>
+</html>

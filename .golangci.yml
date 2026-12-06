@@ -1,0 +1,68 @@
+version: "2"
+
+run:
+  timeout: 15m
+  tests: true
+
+linters:
+  # standard: errcheck, govet, ineffassign, staticcheck, unused.
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - gocyclo
+    - gosec
+    - misspell
+    - nilerr
+    - noctx
+    - unconvert
+    - unparam
+  settings:
+    errcheck:
+      exclude-functions:
+        # Written into a bytes.Buffer here, which never fails.
+        - encoding/binary.Write
+        # A response body: the client may be gone, and there is nothing to tell it.
+        - (net/http.ResponseWriter).Write
+    gocyclo:
+      min-complexity: 30
+    gosec:
+      excludes:
+        - G104 # unchecked errors: errcheck reports them already
+  exclusions:
+    presets:
+      - comments
+      - common-false-positives
+      - std-error-handling
+    rules:
+      # A test is a scenario read from top to bottom: long, and branching
+      # on every check.
+      - path: _test\.go
+        linters: [gocyclo]
+      # Test code and its helpers face no attacker.
+      - path: (_test\.go|internal/engine/enginetest/|internal/flacsplit/flactest/)
+        linters: [gosec]
+      # Codecs: bit arithmetic within the bounds of the format, checked
+      # against reference decoders by the tests.
+      - path: internal/(ape|flacsplit|flacenc|flactag|meta)/
+        text: G115
+        linters: [gosec]
+      # The user's own folders: saved songs and playlists are read by the
+      # player and other programs, so the usual 0644/0755, umask applies.
+      - text: G30[126]
+        linters: [gosec]
+      # SHA-1 and MD5 as the formats and caches use them, not for security:
+      # the MD5 of FLAC's STREAMINFO, ETags and cache keys.
+      - text: G(401|501|505)
+        linters: [gosec]
+      # math/rand picks ports and spreads waits; nothing secret.
+      - text: G404
+        linters: [gosec]
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+
+formatters:
+  enable:
+    - gofmt

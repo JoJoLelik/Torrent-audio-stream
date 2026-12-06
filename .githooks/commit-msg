@@ -1,0 +1,4 @@
+#!/bin/sh
+# Conventional Commits (tools/commits) and no names not to be published.
+go run ./tools/commits msg "$1" || exit 1
+exec go run ./tools/wordcheck -msg "$1"

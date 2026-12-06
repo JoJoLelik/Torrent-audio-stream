@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tas · диагностика</title>
+<style>
+:root {
+  --bg: #f6f6f4; --card: #fff; --fg: #1d1d1b; --muted: #6b6b66; --line: #e3e3de;
+  --bar: #3d7be0; --ok: #2f8a4a; --warn: #b7791f; --bad: #c0392b; --btn: #ececea;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161615; --card: #20201e; --fg: #e8e8e3; --muted: #9a9a93; --line: #33332f;
+          --bar: #5b95f0; --ok: #4fb46b; --warn: #d9a441; --bad: #e0645a; --btn: #2c2c29; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg);
+       font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1000px; margin: 0 auto; }
+header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+header h1 { font-size: 20px; margin: 0; flex: 1; }
+header h1 small { font-weight: normal; color: var(--muted); font-size: 13px; }
+.btn { font: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px;
+       background: var(--btn); color: var(--fg); cursor: pointer; text-decoration: none; white-space: nowrap; }
+h2 { font-size: 15px; margin: 0 0 6px; overflow-wrap: anywhere; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+.row { color: var(--muted); margin: 2px 0; }
+.row b { color: var(--fg); font-weight: 600; }
+.bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 6px 0; }
+.bar > div { height: 100%; background: var(--bar); }
+.hint { margin: 6px 0 2px; font-weight: 600; }
+.ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+.wrap { overflow-x: auto; margin-top: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 4px 8px; border-top: 1px solid var(--line); white-space: nowrap; }
+th { color: var(--muted); font-weight: normal; border-top: none; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+footer { color: var(--muted); font-size: 13px; margin-top: 16px; }
+.report-button { margin-top: 28px; opacity: .55; }
+dialog { width: min(560px, calc(100% - 32px)); border: 1px solid var(--line); border-radius: 8px;
+         background: var(--card); color: var(--fg); padding: 18px; }
+dialog::backdrop { background: rgb(0 0 0 / .45); }
+dialog label { display: block; margin: 10px 0 4px; }
+dialog textarea, dialog select { width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px;
+                                background: var(--bg); color: var(--fg); font: inherit; }
+dialog textarea { min-height: 130px; resize: vertical; }
+.check { display: flex; gap: 8px; align-items: start; margin: 8px 0; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+#report-msg { min-height: 20px; overflow-wrap: anywhere; }
+a { color: var(--bar); }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Диагностика <small id="updated">загрузка…</small></h1>
+  <a class="btn" href="/">← На главную</a>
+</header>
+<div id="net" class="card"></div>
+<div id="torrents"></div>
+<footer>
+  Обновляется каждые 2 с. Сырые данные: <a href="/debug/diag">JSON</a> ·
+  <a href="/debug/status">статус движка</a>.
+</footer>
+<button class="btn report-button" id="report-open" type="button">Отправить отчёт / запрос / пожелание</button>
+<dialog id="report-dialog">
+  <form id="report-form">
+    <h2>Отчёт / запрос / пожелание</h2>
+    <label for="report-kind">Вид обращения</label>
+    <select id="report-kind"><option>Ошибка</option><option>Запрос</option><option>Пожелание</option></select>
+    <label for="report-text">Текст</label>
+    <textarea id="report-text" required maxlength="20000"></textarea>
+    <p class="row">Перед отправкой проверьте содержимое файлов в архиве.</p>
+    <label class="check"><input id="report-log" type="checkbox"> <span>Приложить журнал tas.log</span></label>
+    <div id="report-msg" class="row"></div>
+    <div class="actions"><button class="btn" id="report-cancel" type="button">Отмена</button>
+      <button class="btn" id="report-create" type="submit">Показать ZIP</button></div>
+  </form>
+</dialog>
+</main>
+<script>
+const SOURCES = {tracker: "трекер", dht: "DHT", pex: "PEX", incoming: "входящий",
+                 holepunch: "holepunch", direct: "вручную", other: "другое"};
+let prev = null;
+
+function size(n) {
+  if (n < 1024) return n + " Б";
+  const u = ["КБ", "МБ", "ГБ", "ТБ"];
+  let i = -1;
+  do { n /= 1024; i++; } while (n >= 1024 && i < u.length - 1);
+  return n.toFixed(n < 10 ? 1 : 0) + " " + u[i];
+}
+const speed = n => n > 0 ? size(n) + "/с" : "—";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;"}[c]));
+const ago = t => {
+  const s = Math.max(0, Math.round((Date.now() - new Date(t)) / 1000));
+  return s < 60 ? s + " с" : s < 3600 ? Math.floor(s / 60) + " мин" : Math.floor(s / 3600) + " ч";
+};
+
+// Rates come from the difference between two snapshots.
+function rate(cur, old, dt) {
+  if (old === undefined || dt <= 0 || cur < old) return 0;
+  return (cur - old) / dt;
+}
+
+function hint(t, active, seeders) {
+  const peers = t.peers || [];
+  const known = Object.values(t.known).reduce((a, b) => a + b, 0);
+  if (t.has_info && t.size > 0 && t.completed >= t.size)
+    return ["ok", "Скачано, раздаётся"];
+  if (!peers.length && !known)
+    return ["bad", "Пиров нет: трекеры и DHT пока никого не нашли"];
+  if (!peers.length)
+    return ["warn", "Известно адресов: " + known + ", соединений нет" + (t.half_open ? " (попыток: " + t.half_open + ")" : "")];
+  if (!t.has_info)
+    return ["warn", "Ожидание метаданных от пиров"];
+  if (!peers.some(p => !p.choking_us))
+    return ["warn", "Пиры подключены, но все придерживают отдачу (choke)"];
+  if (!seeders && peers.every(p => p.have === 0))
+    return ["warn", "Подключены только пиры без данных"];
+  if (active)
+    return ["ok", "Качается"];
+  return ["", ""];
+}
+
+function render(d) {
+  const dt = prev ? (new Date(d.at) - new Date(prev.at)) / 1000 : 0;
+  const old = {};
+  if (prev) for (const t of prev.torrents || []) {
+    old[t.infohash] = t;
+    t.byAddr = Object.fromEntries((t.peers || []).map(p => [p.addr, p]));
+  }
+
+  document.getElementById("updated").textContent = "обновлено " + new Date(d.at).toLocaleTimeString();
+
+  const dht = d.dht || [];
+  const good = dht.reduce((a, s) => a + s.good_nodes, 0);
+  const dhtLine = dht.length
+    ? dht.map(s => (s.addr.startsWith("[") ? "IPv6" : "IPv4") + " <b>" + s.good_nodes + "</b> узлов").join(" · ") +
+      " · успешных анонсов <b>" + dht.reduce((a, s) => a + s.announces, 0) + "</b>"
+    : "выключен";
+  const dhtState = !dht.length ? ["bad", "DHT выключен"]
+    : good < 20 ? ["warn", "DHT ещё набирает узлы"] : ["ok", "DHT работает"];
+  document.getElementById("net").innerHTML =
+    `<h2>Сеть</h2>
+     <div class="row">BT-порт <b>${d.port}</b> · в торрент-клиенте <b>${(d.torrents || []).length}</b>, выгружено <b>${d.resting || 0}</b></div>
+     <div class="row">DHT: ${dhtLine}</div>
+     <div class="hint ${dhtState[0]}">${dhtState[1]}</div>`;
+
+  const ts = d.torrents || [];
+  document.getElementById("torrents").innerHTML = ts.length ? ts.map(t => {
+    const o = old[t.infohash];
+    const down = rate(t.downloaded, o && o.downloaded, dt);
+    const up = rate(t.uploaded, o && o.uploaded, dt);
+    const peers = t.peers || [];
+    const seeders = peers.filter(p => p.seeder).length;
+    const pct = t.size ? 100 * t.completed / t.size : 0;
+    const known = Object.entries(t.known).sort((a, b) => b[1] - a[1])
+      .map(([k, v]) => (SOURCES[k] || k) + " " + v).join(" · ") || "никого";
+    const [cls, text] = hint(t, down > 0, seeders);
+    const rows = peers.map(p => {
+      const op = o && o.byAddr[p.addr];
+      const r = rate(p.downloaded, op && op.downloaded, dt);
+      const have = p.seeder ? "сид" : p.have < 0 ? "?" : t.pieces ? Math.floor(100 * p.have / t.pieces) + "%" : p.have;
+      const state = p.choking_us ? `<span class="warn">придерживает</span>`
+        : r > 0 ? `<span class="ok">отдаёт</span>` : "готов отдать";
+      return `<tr><td>${esc(p.addr)}</td><td>${esc(p.client || "?")}</td>
+        <td>${SOURCES[p.source] || esc(p.source)}</td><td class="num">${have}</td>
+        <td class="num">${speed(r)}</td><td class="num">${p.downloaded ? size(p.downloaded) : "—"}</td>
+        <td>${state}</td><td class="num">${p.connected ? ago(p.connected) : ""}</td></tr>`;
+    }).join("");
+    return `<div class="card">
+      <h2>${esc(t.name || t.infohash)}</h2>
+      ${t.has_info ? `<div class="bar"><div style="width:${pct.toFixed(2)}%"></div></div>
+      <div class="row"><b>${pct.toFixed(1)}%</b> из ${size(t.size)} · кусков <b>${t.pieces_done}</b>/${t.pieces} по ${size(t.piece_length)}</div>` : ""}
+      <div class="row">Скорость ↓ <b>${speed(down)}</b> · ↑ <b>${speed(up)}</b> · за сессию скачано ${size(t.downloaded)}, отдано ${size(t.uploaded)}</div>
+      <div class="row">Подключено <b>${peers.length}</b>, из них сидов <b>${seeders}</b> · известные адреса: ${known}</div>
+      ${text ? `<div class="hint ${cls}">${text}</div>` : ""}
+      ${peers.length ? `<div class="wrap"><table>
+        <tr><th>Адрес</th><th>Клиент</th><th>Откуда</th><th class="num">Есть</th>
+            <th class="num">↓ сейчас</th><th class="num">Скачано</th><th>Нам</th><th class="num">На связи</th></tr>
+        ${rows}</table></div>` : ""}
+    </div>`;
+  }).join("") : `<div class="card row">Раздач нет</div>`;
+  prev = d;
+}
+
+async function tick() {
+  try {
+    const r = await fetch("/debug/diag");
+    if (!r.ok) throw new Error(r.status);
+    render(await r.json());
+  } catch (e) {
+    document.getElementById("updated").textContent = "нет связи с программой (" + e.message + ")";
+  }
+  setTimeout(tick, 2000);
+}
+tick();
+
+const reportDialog = document.getElementById("report-dialog");
+document.getElementById("report-open").onclick = () => reportDialog.showModal();
+document.getElementById("report-cancel").onclick = () => reportDialog.close();
+document.getElementById("report-form").onsubmit = async event => {
+  event.preventDefault();
+  const button = document.getElementById("report-create");
+  const message = document.getElementById("report-msg");
+  button.disabled = true;
+  message.className = "row";
+  message.textContent = "Сбор…";
+  try {
+    const response = await fetch("/api/support-report", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({kind: document.getElementById("report-kind").value,
+        text: document.getElementById("report-text").value,
+        include_metadata: true,
+        include_log: document.getElementById("report-log").checked})});
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error || response.status);
+    message.className = "ok";
+    message.textContent = "ZIP сохранён: " + body.path;
+    reportDialog.close();
+  } catch (error) {
+    message.className = "bad";
+    message.textContent = "Ошибка: " + error.message;
+  } finally {
+    button.disabled = false;
+  }
+};
+</script>
+</body>
+</html>

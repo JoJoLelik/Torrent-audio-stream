@@ -1,0 +1,3 @@
+#!/bin/sh
+# Names that are not to be published (tools/wordcheck, list in .wordcheck).
+exec go run ./tools/wordcheck

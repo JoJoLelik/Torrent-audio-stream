@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tas</title>
+<style>
+:root { --bg: #f6f6f4; --fg: #1d1d1b; --muted: #6b6b66; --line: #e3e3de; --bar: #3d7be0; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161615; --fg: #e8e8e3; --muted: #9a9a93; --line: #33332f; --bar: #5b95f0; }
+}
+html, body { height: 100%; margin: 0; }
+body { display: grid; place-items: center; background: var(--bg); color: var(--fg);
+       font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { text-align: center; }
+svg { width: 120px; height: 120px; display: block; margin: 0 auto 14px; }
+.disc { animation: spin 2.4s linear infinite; transform-origin: 60px 60px; }
+.wave rect { fill: var(--bar); animation: beat 1s ease-in-out infinite; transform-origin: center 60px;
+             transform-box: view-box; }
+.wave rect:nth-child(2) { animation-delay: -.2s; } .wave rect:nth-child(3) { animation-delay: -.4s; }
+.wave rect:nth-child(4) { animation-delay: -.6s; } .wave rect:nth-child(5) { animation-delay: -.8s; }
+h1 { margin: 0; font-size: 28px; letter-spacing: .08em; }
+p { margin: 4px 0 0; color: var(--muted); }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes beat { 0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
+/* With the system's animations off the ring still turns, slower: it is the one sign the
+   program is alive. The bars stand still. */
+@media (prefers-reduced-motion: reduce) { .disc { animation-duration: 4s; } .wave rect { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+<svg viewBox="0 0 120 120" aria-hidden="true">
+  <g class="disc" fill="none" stroke-linecap="round">
+    <circle cx="60" cy="60" r="54" stroke="var(--line)" stroke-width="6"/>
+    <path d="M60 6 A54 54 0 0 1 114 60" stroke="var(--bar)" stroke-width="6"/>
+  </g>
+  <g class="wave">
+    <rect x="32.5" y="44" width="7" height="32" rx="3.5"/>
+    <rect x="44.5" y="36" width="7" height="48" rx="3.5"/>
+    <rect x="56.5" y="30" width="7" height="60" rx="3.5"/>
+    <rect x="68.5" y="36" width="7" height="48" rx="3.5"/>
+    <rect x="80.5" y="44" width="7" height="32" rx="3.5"/>
+  </g>
+</svg>
+<h1>tas</h1>
+<p>Загрузка…</p>
+</main>
+<script>
+// The page of the address asked for comes once the daemon is up.
+(async function wait() {
+  try {
+    const j = await (await fetch("/api/health", {cache: "no-store"})).json();
+    if (!j.loading) return location.reload();
+  } catch {}
+  setTimeout(wait, 500);
+})();
+</script>
+</body>
+</html>

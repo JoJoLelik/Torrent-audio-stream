@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tas · импорт</title>
+<style>
+:root {
+  --bg: #f6f6f4; --card: #fff; --fg: #1d1d1b; --muted: #6b6b66; --line: #e3e3de;
+  --bar: #3d7be0; --ok: #2f8a4a; --warn: #b7791f; --bad: #c0392b; --btn: #ececea;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161615; --card: #20201e; --fg: #e8e8e3; --muted: #9a9a93; --line: #33332f;
+          --bar: #5b95f0; --ok: #4fb46b; --warn: #d9a441; --bad: #e0645a; --btn: #2c2c29; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg);
+       font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1000px; margin: 0 auto; }
+header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+header h1 { font-size: 20px; margin: 0; flex: 1; }
+header h1 small { font-weight: normal; color: var(--muted); font-size: 13px; }
+button, .btn { font: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px;
+               background: var(--btn); color: var(--fg); cursor: pointer; text-decoration: none; white-space: nowrap; }
+button.small { padding: 2px 8px; font-size: 12px; }
+button:disabled { opacity: .6; cursor: default; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin-bottom: 8px; }
+.top { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.name { font-weight: 600; overflow-wrap: anywhere; flex: 1; min-width: 200px; }
+.row { color: var(--muted); margin: 2px 0; overflow-wrap: anywhere; }
+.row b { color: var(--fg); font-weight: 600; }
+.bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 6px 0; }
+.bar > div { height: 100%; background: var(--bar); }
+.ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+.muted { color: var(--muted); }
+details { margin-top: 6px; }
+summary { cursor: pointer; color: var(--muted); }
+ul.miss { list-style: none; margin: 6px 0 0; padding: 0; }
+ul.miss li { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; border-top: 1px solid var(--line); }
+ul.miss li span.t { flex: 1; overflow-wrap: anywhere; }
+#msg { min-height: 1.4em; margin-bottom: 8px; }
+footer { color: var(--muted); font-size: 13px; margin-top: 16px; }
+a { color: var(--bar); }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Импорт <small id="updated">загрузка…</small></h1>
+  <a class="btn" href="/#import">Новый импорт</a>
+  <a class="btn" href="/">← На главную</a>
+</header>
+<div id="msg" class="muted"></div>
+<div id="jobs"></div>
+<footer>
+  Данные: <a href="/api/import">JSON</a>
+</footer>
+</main>
+<script>
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;"}[c]));
+const WHY = {"the library does not know the song": "нет в MusicBrainz", "the library knows no album with it": "у песни нет альбомов",
+  "no release of its albums on the indexes": "раздач с её альбомами нет", "no release of the artist's on the indexes": "раздач исполнителя нет",
+  "cancelled": "остановлено", "no title": "без названия"};
+const why = w => WHY[w] || w.replace(/^library: /, "библиотека: ").replace(/^search: /, "поиск: ")
+  .replace(/^releases found, but /, "раздачи нашлись, но ").replace("none brought its metadata in time", "ни одна не ответила вовремя")
+  .replace("the song is not in them", "песни в них нет");
+const trackName = t => t.artist ? t.artist + " — " + t.title : t.title;
+const over = j => j.state === "done" || j.state === "cancelled";
+
+function state(j) {
+  switch (j.state) {
+  case "waiting": return `<span class="muted">в очереди</span>`;
+  case "running": return `поиск: ${j.done} из ${j.total}${j.current ? " · " + esc(j.current) : ""}`;
+  case "cancelled": return `<span class="warn">остановлен на ${j.done} из ${j.total}</span>`;
+  default: return `<span class="ok">готово</span>`;
+  }
+}
+
+// saved counts the playlist's songs by how their copy goes.
+function saved(p) {
+  const n = {saved: 0, saving: 0, failed: 0};
+  for (const t of p ? p.tracks : []) n[t.state] = (n[t.state] || 0) + 1;
+  return n;
+}
+
+function card(j, p) {
+  const n = saved(p);
+  const pct = j.total ? 100 * j.done / j.total : 0;
+  const left = j.state === "cancelled" ? j.total - j.done : 0;
+  const again = over(j) && (j.missing.length || left)
+    ? `<button type="button" data-a="retry" data-id="${esc(j.id)}" title="Повторить поиск ненайденных${left ? " и продолжить с места остановки" : ""}">${left ? "Продолжить" : "Повторить поиск"}</button>` : "";
+  const drop = `<button type="button" data-a="drop" data-id="${esc(j.id)}">${over(j) ? "Скрыть" : "Остановить"}</button>`;
+  const files = p ? `сохранено <b>${n.saved}</b>${n.saving ? `, качается ${n.saving}` : ""}${n.failed ? `, <span class="bad">ошибок сохранения: ${n.failed}</span>` : ""}` : "плейлист не создан";
+  const miss = j.missing.length ? `<details ${open.has(j.id) ? "open" : ""} data-id="${esc(j.id)}"><summary>Не найдено: ${j.missing.length}</summary><ul class="miss">${
+    j.missing.map((m, i) => `<li><span class="t">${esc(trackName(m.track))} <span class="muted">· ${esc(why(m.why))}</span></span>${
+      over(j) ? `<button type="button" class="small" data-a="one" data-id="${esc(j.id)}" data-i="${i}">Повторить</button>` : ""}</li>`).join("")}</ul></details>` : "";
+  return `<div class="card">
+    <div class="top"><span class="name">${esc(j.playlist)}</span>${again}${drop}</div>
+    <div class="row">${state(j)}</div>
+    ${j.state === "running" ? `<div class="bar"><div style="width:${pct.toFixed(1)}%"></div></div>` : ""}
+    <div class="row">найдено <b>${j.found}</b> из ${j.total}${j.missing.length ? ` · не найдено ${j.missing.length}` : ""} · ${files}</div>
+    ${miss}</div>`;
+}
+
+const open = new Set(); // the lists of songs not found the user opened
+let key = "";
+const order = {running: 0, waiting: 1};
+
+async function poll(force) {
+  if (document.hidden && !force) return;
+  try {
+    const [ji, pl] = await Promise.all([fetch("/api/import"), fetch("/api/playlists")]);
+    // A look for another version of a track shows on the playlist's page.
+    const jobs = (ji.ok ? (await ji.json()).jobs || [] : []).filter(j => !j.replace);
+    const lists = pl.ok ? (await pl.json()).playlists || [] : [];
+    const k = JSON.stringify([jobs, lists.map(p => [p.name, saved(p)])]);
+    document.getElementById("updated").textContent = jobs.length || "";
+    if (k === key && !force) return;
+    key = k;
+    // Under way first, in their order; then those over, the last first.
+    const shown = jobs.map((j, i) => [j, i]).sort((a, b) =>
+      (order[a[0].state] ?? 2) - (order[b[0].state] ?? 2) || ((order[a[0].state] ?? 2) === 2 ? b[1] - a[1] : a[1] - b[1])).map(x => x[0]);
+    document.getElementById("jobs").innerHTML = shown.length
+      ? shown.map(j => card(j, lists.find(p => p.name === j.playlist))).join("")
+      : `<div class="card muted">Импортов нет.</div>`;
+  } catch {
+    document.getElementById("updated").textContent = "нет связи с программой";
+  }
+}
+
+const msg = (t, cls) => { const m = document.getElementById("msg"); m.className = cls || "muted"; m.textContent = t; };
+
+document.addEventListener("toggle", e => {
+  const d = e.target;
+  if (d.tagName !== "DETAILS" || !d.dataset.id) return;
+  d.open ? open.add(d.dataset.id) : open.delete(d.dataset.id);
+}, true);
+
+document.addEventListener("click", async e => {
+  const b = e.target.closest("button[data-a]");
+  if (!b) return;
+  const id = encodeURIComponent(b.dataset.id);
+  const req = {retry: ["POST", `/api/import/${id}/retry`], one: ["POST", `/api/import/${id}/retry?song=${b.dataset.i}`],
+    drop: ["DELETE", `/api/import/${id}`]}[b.dataset.a];
+  b.disabled = true;
+  try {
+    const r = await fetch(req[1], {method: req[0]});
+    if (!r.ok) { const j = await r.json().catch(() => ({})); msg("Ошибка: " + (j.error || r.status), "bad"); }
+    else msg(b.dataset.a === "drop" ? "" : "Поиск повторяется");
+  } finally {
+    poll(true);
+  }
+});
+
+poll(true);
+setInterval(poll, 3000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(true); });
+</script>
+</body>
+</html>
