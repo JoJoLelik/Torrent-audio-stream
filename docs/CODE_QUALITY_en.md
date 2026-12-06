@@ -36,7 +36,7 @@ In parentheses — the run before 0.51.1.
 | `coverage` | 72% of statements |
 | `lint` | 0 issues (440) |
 | `vuln` | 0 vulnerabilities (1) |
-| `deadcode` | only the expected: the `*_local.go` hook point |
+| `deadcode` | clean |
 | `trivy` | 0 vulnerabilities (1 of medium severity); no secrets |
 
 ## Findings and what was done with them
@@ -80,7 +80,6 @@ Single places are marked with `//nolint` with the reason where they are.
 | Finding | Severity | What to do |
 |---|---|---|
 | Data race: `Engine.Narrow` changes the piece limit in the client config, which the library reads under its own internal lock | low: one aligned word, no consequences on amd64 and arm64 | the library has no API for the limit (1.62.0); propose one to them |
-| deadcode: `playlistimport.RegisterLink` | none: it is called by `*_local.go` files, which are not in the public tree | — |
 
 ## Tests
 

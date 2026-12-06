@@ -41,10 +41,9 @@ internal/httpapi   HTTP: тонкие обработчики над интерф
 | Маршрут HTTP | `internal/httpapi`, рядом с маршрутами той же темы |
 | Экран или кнопка | HTML-страницы в `internal/httpapi`, без сборки и сторонних библиотек |
 
-Индексы поиска — `internal/search/sources.go`, новый подключается через `search.Register`;
-тест — на `httptest` с выдуманными ответами. Читатели страниц плейлистов — только в файлах
-`*_local.go` и `*_local_test.go`, данные к ним — в `testdata/local/`. Эти файлы не
-публикуются; без них программа собирается и проходит тесты, импорт по ссылке выключен.
+Индексы поиска — `internal/search/sources.go`, новый подключается через `search.Register`.
+Читатели ссылок на плейлисты — `internal/playlistimport/embed.go`, через
+`playlistimport.RegisterLink`. Тесты к ним — на `httptest` с выдуманными ответами.
 
 ## Путь новой функции
 

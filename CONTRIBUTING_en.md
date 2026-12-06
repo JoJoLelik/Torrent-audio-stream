@@ -41,10 +41,9 @@ the optional interfaces next to it; `cmd/tas` plugs in `*server.Service`.
 | An HTTP route | `internal/httpapi`, next to the routes on the same topic |
 | A screen or a button | HTML pages in `internal/httpapi`, no build and no third-party libraries |
 
-Search indexes are `internal/search/sources.go`; a new one is plugged in with `search.Register`,
-its test runs on `httptest` with invented answers. Readers of playlist pages go only into
-`*_local.go` and `*_local_test.go` files, their data — into `testdata/local/`. These files are not
-published; without them the program builds and passes tests, import by link is off.
+Search indexes are `internal/search/sources.go`; a new one is plugged in with `search.Register`.
+Readers of playlist links are `internal/playlistimport/embed.go`, plugged in with
+`playlistimport.RegisterLink`. Their tests run on `httptest` with invented answers.
 
 ## The path of a new feature
 

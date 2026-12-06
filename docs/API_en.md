@@ -448,7 +448,7 @@ Body — the file as is, the name in `?name=`; or a `multipart/form-data` form w
 #### `POST /api/import/link` `{"url"}` — a public playlist by link
 
 The same response as for `parse`; the first 100 songs are read. **400** — the link is not to a public
-playlist, **502** — the page could not be read, **501** — this build has no reading by link.
+playlist, **502** — the page could not be read, Spotify is read: playlists and albums.
 
 #### `POST /api/import` `{"name", "tracks": [{"artist","title","album"}…]}` — start
 

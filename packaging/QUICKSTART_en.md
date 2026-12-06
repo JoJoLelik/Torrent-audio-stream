@@ -59,7 +59,11 @@ tas`. To stop it: Ctrl+C in Terminal.
 
 ## Importing playlists
 
-Supported: CSV, M3U, text with "artist — song" lines and a Spotify data export.
+Supported: links to public Spotify playlists and albums, a Spotify data export, CSV, M3U and
+text with "artist — song" lines.
+
+A public playlist or album by link: «Импорт плейлистов» (Import playlists) → paste the link →
+«Загрузить» (Load). The first 100 songs are taken; no export needed.
 
 Getting the Spotify export:
 

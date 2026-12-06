@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.60.0] — 2026-12-06
+
+### Added
+
+- The GitHub build imports by link to a public Spotify playlist or album:
+  «Импорт плейлистов» (Import playlists) → link → «Загрузить» (Load).
+
 ## [0.59.0] — 2026-12-06
 
 ### Added

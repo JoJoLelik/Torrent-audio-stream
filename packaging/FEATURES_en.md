@@ -67,8 +67,9 @@ versions: `CHANGELOG.md`.
 
 ## Importing playlists
 
-- Sources: a data export from a streaming service (zip, `Playlist1.json`, `YourLibrary.json`,
-  listening history), CSV, M3U, "artist — song" text, links to public playlists (if connected).
+- Sources: a Spotify data export (zip, `Playlist1.json`, `YourLibrary.json`, listening
+  history), links to public Spotify playlists and albums (up to 100 songs each), CSV, M3U,
+  "artist — song" text.
 - Each song is searched in MusicBrainz and on the indexes and saved to the playlist. Songs by one
   artist are taken from one torrent. Live versions, remixes and demos are not taken unless the
   song itself names them.

@@ -74,8 +74,7 @@ and parts of `Config`: search, library, settings, backup; a part is missing — 
 501); `scheduler` → `domain` and an interface with a single method `SetPriority`; `server` assembles
 `engine`, `scheduler`, `meta`, `store`, `catalog`, `library`, `search`, image and tag parsing;
 `engine` → `domain` + anacrolix; `seedpolicy` and `store` → only `domain`. Search indexes are
-`search/sources.go`. Pages for import by link live in `*_local.go` files, which are not in the
-public tree: without them import by link is off.
+`search/sources.go`, reading playlists by link is `playlistimport/embed.go`.
 
 ### 2.1 Engine (anacrolix/torrent adapter)
 
